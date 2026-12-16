@@ -19,6 +19,10 @@ const commands=[
   new SlashCommandBuilder().setName('welcome-template').setDescription('تخصيص قالب الترحيب العام أو الخاص').setDefaultMemberPermissions(ADMIN)
     .addStringOption(o=>o.setName('type').setDescription('أين يرسل القالب').setRequired(true).addChoices({name:'رسالة القناة',value:'channel'},{name:'الرسالة الخاصة',value:'dm'}))
     .addStringOption(o=>o.setName('text').setDescription('النص؛ استخدم المتغيرات الموضحة في /welcome-status').setRequired(true).setMaxLength(1000)),
+  new SlashCommandBuilder().setName('welcome-design').setDescription('تغيير خلفية وألوان وعنوان بطاقة الترحيب').setDefaultMemberPermissions(ADMIN)
+    .addStringOption(o=>o.setName('theme').setDescription('الخلفية الفنية').addChoices({name:'سديم بنفسجي',value:'nebula'},{name:'واحة عربية',value:'oasis'},{name:'شفق أخضر',value:'aurora'}))
+    .addStringOption(o=>o.setName('color').setDescription('لون الإطار HEX مثل #7c5ce7').setMaxLength(7))
+    .addStringOption(o=>o.setName('title').setDescription('عنوان الصورة؛ {username} و{server} و{count}').setMaxLength(100)),
   new SlashCommandBuilder().setName('welcome-phrases').setDescription('إدارة نصوص ترحيب بديلة عشوائية').setDefaultMemberPermissions(ADMIN)
     .addStringOption(o=>o.setName('action').setDescription('الإجراء').setRequired(true).addChoices({name:'إضافة نص بديل',value:'add'},{name:'عرض النصوص',value:'list'},{name:'حذف كل النصوص البديلة',value:'clear'}))
     .addStringOption(o=>o.setName('text').setDescription('النص البديل (مطلوب عند الإضافة)').setMaxLength(500)),
@@ -55,8 +59,9 @@ function createWelcomeService({database,client}) {
     const content=welcome.formatTemplate(template,values);
     const payload={content,allowedMentions:{parse:[],users:[member.id],roles:[],repliedUser:false}};
     if(settings.card_enabled){
-      const embed=new EmbedBuilder().setColor('#7c5ce7').setDescription('🎉 انضم عضو جديد إلى السيرفر.').setTimestamp();
-      const image=await renderWelcomeCard({member,guild:member.guild,count,rulesChannelId:settings.rules_channel_id});
+      const embed=new EmbedBuilder().setColor(settings.card_color||'#7c5ce7').setDescription('🎉 انضم عضو جديد إلى السيرفر.').setTimestamp();
+      const title=welcome.formatTemplate(settings.card_title||'{username} نوّر السيرفر',values);
+      const image=await renderWelcomeCard({member,guild:member.guild,count,rulesChannelId:settings.rules_channel_id,theme:settings.card_theme,color:settings.card_color,title});
       const attachment=new AttachmentBuilder(image,{name:'welcome-card.png'});
       embed.setImage('attachment://welcome-card.png');payload.embeds=[embed];payload.files=[attachment];
     }
@@ -124,6 +129,12 @@ function createWelcomeService({database,client}) {
       const type=i.options.getString('type'),text=i.options.getString('text'),field=type==='dm'?'dm_template':'message_template';
       try{welcome.setTemplate(database,guildId,field,text);return i.reply({content:'✅ تم حفظ القالب. المتغيرات المتاحة: `{user}` و`{username}` و`{server}` و`{count}` و`{id}` و`{created_at}` و`{account_age}` و`{rules}`.',ephemeral:true,allowedMentions:{parse:[]}});}catch(error){return i.reply({content:`❌ ${error.message}`,ephemeral:true});}
     }
+    if(i.commandName==='welcome-design'){
+      const values={};const theme=i.options.getString('theme'),color=i.options.getString('color'),title=i.options.getString('title');
+      if(theme)values.card_theme=theme;if(color)values.card_color=color;if(title)values.card_title=title;
+      if(!Object.keys(values).length)return i.reply({content:'اختر إعدادًا واحدًا على الأقل: theme أو color أو title.',ephemeral:true});
+      try{const saved=welcome.updateSettings(database,guildId,values);return i.reply({content:`✅ تم تحديث بطاقة الترحيب. الخلفية: **${saved.card_theme}** · اللون: **${saved.card_color}** · العنوان: ${saved.card_title}\nاستخدم /welcome-preview لمعاينة التصميم.`,ephemeral:true,allowedMentions:{parse:[]}});}catch(error){return i.reply({content:`❌ ${error.message}`,ephemeral:true});}
+    }
     if(i.commandName==='welcome-phrases'){
       const action=i.options.getString('action');
       try{
@@ -144,6 +155,7 @@ function createWelcomeService({database,client}) {
         {name:'الحالة',value:s.enabled?'مفعّل':'متوقف',inline:true},{name:'بطاقة الصورة',value:s.card_enabled?'مفعلة':'متوقفة',inline:true},{name:'رسالة خاصة',value:s.dm_enabled?'مفعلة':'متوقفة',inline:true},
         {name:'القناة',value:s.channel_id?`<#${s.channel_id}>`:'غير محددة',inline:true},{name:'قناة السجل',value:s.log_channel_id?`<#${s.log_channel_id}>`:'غير محددة',inline:true},{name:'قناة القوانين',value:s.rules_channel_id?`<#${s.rules_channel_id}>`:'غير محددة',inline:true},
         {name:'الرتبة التلقائية',value:s.auto_role_id?`<@&${s.auto_role_id}>`:'غير محددة',inline:true},{name:'البوتات',value:s.include_bots?'يشملها':'مستثناة',inline:true},{name:'النصوص البديلة',value:String(phrases.length),inline:true},
+        {name:'تصميم البطاقة',value:`الخلفية: ${s.card_theme}\nاللون: ${s.card_color}\nالعنوان: ${s.card_title}`},
         {name:'قالب القناة',value:String(s.message_template).slice(0,1000)},{name:'قالب الرسالة الخاصة',value:String(s.dm_template).slice(0,1000)}
       ).setFooter({text:'المتغيرات: {user} {username} {server} {count} {id} {created_at} {account_age} {rules}'});
       return i.reply({embeds:[embed],ephemeral:true,allowedMentions:{parse:[]}});

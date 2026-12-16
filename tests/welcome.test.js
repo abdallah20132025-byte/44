@@ -17,6 +17,17 @@ test('welcome schema migration is idempotent and preserves ticket and role table
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='welcome_settings'").get());
   const defaults=welcome.ensureSettings(db,'100000000000000001');
   assert.equal(defaults.enabled,0);assert.equal(defaults.card_enabled,1);assert.match(defaults.message_template,/{count}/);
+  assert.equal(defaults.card_theme,'nebula');assert.equal(defaults.card_color,'#7c5ce7');
+  db.close();
+});
+
+test('welcome card design validates and persists independent themes, colors and titles',()=>{
+  const db=makeDb();welcome.ensureWelcomeSchema(db);const guild='100000000000000001';
+  const result=welcome.updateSettings(db,guild,{card_theme:'oasis',card_color:'#22aa88',card_title:'أهلًا {username}'});
+  assert.equal(result.card_theme,'oasis');assert.equal(result.card_color,'#22aa88');assert.equal(result.card_title,'أهلًا {username}');
+  assert.throws(()=>welcome.updateSettings(db,guild,{card_theme:'unknown'}),/قالب الصورة/);
+  assert.throws(()=>welcome.updateSettings(db,guild,{card_color:'blue'}),/HEX/);
+  assert.throws(()=>welcome.updateSettings(db,guild,{card_title:' '}),/عنوان البطاقة/);
   db.close();
 });
 
@@ -80,6 +91,7 @@ test('welcome commands are unique and separated from the preview permission gate
   assert.equal(new Set(names).size,names.length);
   assert.ok(names.includes('welcome-preview'));
   assert.ok(names.includes('welcome-config'));
+  assert.ok(names.includes('welcome-design'));
   assert.ok(names.length>=8);
 });
 

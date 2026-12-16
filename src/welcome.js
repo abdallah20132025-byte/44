@@ -9,6 +9,9 @@ const DEFAULTS = Object.freeze({
   card_enabled: 1,
   dm_enabled: 0,
   include_bots: 0,
+  card_theme: 'nebula',
+  card_color: '#7c5ce7',
+  card_title: '{username} نوّر السيرفر',
   message_template: '🎉 أهلًا بك في {server}، {user}!\nيرجى الاطلاع على القوانين: {rules}\nأنت العضو رقم **{count}**.',
   dm_template: 'أهلًا بك في {server}! سعداء بانضمامك. اقرأ القوانين: {rules}',
   updated_at: null
@@ -26,6 +29,9 @@ function ensureWelcomeSchema(db) {
     card_enabled INTEGER NOT NULL DEFAULT 1,
     dm_enabled INTEGER NOT NULL DEFAULT 0,
     include_bots INTEGER NOT NULL DEFAULT 0,
+    card_theme TEXT NOT NULL DEFAULT 'nebula',
+    card_color TEXT NOT NULL DEFAULT '#7c5ce7',
+    card_title TEXT NOT NULL DEFAULT '{username} نوّر السيرفر',
     message_template TEXT NOT NULL DEFAULT 'أهلًا بك {user}',
     dm_template TEXT NOT NULL DEFAULT 'أهلًا بك في {server}! سعداء بانضمامك. اقرأ القوانين: {rules}',
     updated_at INTEGER NOT NULL
@@ -50,6 +56,10 @@ function ensureWelcomeSchema(db) {
     UNIQUE(guild_id,user_id,joined_at)
   );
   CREATE INDEX IF NOT EXISTS idx_welcome_events_guild_date ON welcome_events(guild_id,delivered_at);`);
+  const columns=db.prepare('PRAGMA table_info(welcome_settings)').all().map(row=>row.name);
+  if(!columns.includes('card_theme'))db.exec("ALTER TABLE welcome_settings ADD COLUMN card_theme TEXT NOT NULL DEFAULT 'nebula'");
+  if(!columns.includes('card_color'))db.exec("ALTER TABLE welcome_settings ADD COLUMN card_color TEXT NOT NULL DEFAULT '#7c5ce7'");
+  if(!columns.includes('card_title'))db.exec("ALTER TABLE welcome_settings ADD COLUMN card_title TEXT NOT NULL DEFAULT '{username} نوّر السيرفر'");
 }
 
 function ensureSettings(db, guildId) {
@@ -71,6 +81,9 @@ function updateSettings(db, guildId, values) {
   for (const [key,value] of entries) {
     if (['enabled','card_enabled','dm_enabled','include_bots'].includes(key) && ![0,1,false,true].includes(value)) throw new Error(`قيمة غير صالحة للخيار ${key}.`);
     if (key.endsWith('_id') && value !== null && !/^\d{17,20}$/.test(String(value))) throw new Error(`معرّف غير صالح للخيار ${key}.`);
+    if(key==='card_theme'&&!['nebula','oasis','aurora'].includes(value))throw new Error('قالب الصورة غير معروف.');
+    if(key==='card_color'&&!/^#[\da-fA-F]{6}$/.test(String(value)))throw new Error('اللون يجب أن يكون بصيغة HEX مثل #7c5ce7.');
+    if(key==='card_title'&&(!String(value).trim()||String(value).length>100))throw new Error('عنوان البطاقة مطلوب وأقصاه 100 حرف.');
   }
   if (!entries.length) return ensureSettings(db,guildId);
   const updates=Object.fromEntries(entries.map(([k,v])=>[k,['enabled','card_enabled','dm_enabled','include_bots'].includes(k)?Number(Boolean(v)):v]));
