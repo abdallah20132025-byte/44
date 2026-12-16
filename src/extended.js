@@ -9,6 +9,8 @@ const {
 const XP_COOLDOWN = 60_000;
 const xpCache = new Map();
 const giveawayTimers = new Map();
+function safeJson(value, fallback=[]) { try { return JSON.parse(value || '[]'); } catch { return fallback; } }
+function hash(value) { const crypto = require('crypto'); return crypto.createHash('sha256').update(String(value || '')).digest('hex').slice(0, 24); }
 
 function ensureSchema(db) {
   db.exec(`
@@ -60,7 +62,7 @@ function settings(db, guildId) {
 }
 function updateSettings(db, guildId, values) {
   settings(db, guildId);
-  const allowed = ['log_channel_id','welcome_channel_id','goodbye_channel_id','autorole_id','level_channel_id','suggestion_channel_id','giveaway_channel_id','xp_enabled','automod_enabled','retention_days'];
+  const allowed = ['log_channel_id','welcome_channel_id','goodbye_channel_id','autorole_id','level_channel_id','suggestion_channel_id','giveaway_channel_id','goodbye_template','xp_enabled','automod_enabled','retention_days'];
   const entries = Object.entries(values).filter(([k]) => allowed.includes(k));
   if (!entries.length) return settings(db, guildId);
   db.prepare(`UPDATE feature_settings SET ${entries.map(([k])=>`${k}=@${k}`).join(',')},updated_at=@updated_at WHERE guild_id=@guild_id`).run({guild_id:guildId,updated_at:Date.now(),...Object.fromEntries(entries)});
@@ -159,10 +161,21 @@ async function handleCommand(i) {
 
 async function handleButton(i) {
   const db=i.client.db;
-  if(i.customId.startsWith('suggest_')){const [kind,id]=i.customId.split(':'),row=db.prepare('SELECT * FROM suggestions WHERE id=?').get(Number(id));if(!row)return i.reply({content:'❌ الاقتراح غير موجود.',ephemeral:true});const col=kind==='suggest_up'?'votes_up':'votes_down';db.prepare(`UPDATE suggestions SET ${col}=${col}+1 WHERE id=?`).run(Number(id));const fresh=db.prepare('SELECT * FROM suggestions WHERE id=?').get(Number(id));return i.update({components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`suggest_up:${id}`).setLabel(`مؤيد ${fresh.votes_up}`).setEmoji('👍').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId(`suggest_down:${id}`).setLabel(`غير مؤيد ${fresh.votes_down}`).setEmoji('👎').setStyle(ButtonStyle.Danger))]});}
+  if(i.customId.startsWith('suggest_')){const [kind,id]=i.customId.split(':'),suggestionId=Number(id),row=db.prepare('SELECT * FROM suggestions WHERE id=?').get(suggestionId);if(!row)return i.reply({content:'❌ الاقتراح غير موجود.',ephemeral:true});const vote=kind==='suggest_up'?'up':'down',existing=db.prepare('SELECT vote FROM suggestion_votes WHERE suggestion_id=? AND user_id=?').get(suggestionId,i.user.id);if(existing?.vote===vote)return i.reply({content:'ℹ️ صوتك مسجل مسبقًا لهذا الخيار.',ephemeral:true});if(existing){const previous=existing.vote==='up'?'votes_up':'votes_down';db.prepare(`UPDATE suggestions SET ${previous}=${previous}-1 WHERE id=?`).run(suggestionId);db.prepare('UPDATE suggestion_votes SET vote=?,created_at=? WHERE suggestion_id=? AND user_id=?').run(vote,Date.now(),suggestionId,i.user.id);}else{db.prepare('INSERT INTO suggestion_votes(suggestion_id,user_id,vote,created_at) VALUES(?,?,?,?)').run(suggestionId,i.user.id,vote,Date.now());}const col=vote==='up'?'votes_up':'votes_down';db.prepare(`UPDATE suggestions SET ${col}=${col}+1 WHERE id=?`).run(suggestionId);const fresh=db.prepare('SELECT * FROM suggestions WHERE id=?').get(suggestionId);return i.update({components:[new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`suggest_up:${id}`).setLabel(`مؤيد ${fresh.votes_up}`).setEmoji('👍').setStyle(ButtonStyle.Success),new ButtonBuilder().setCustomId(`suggest_down:${id}`).setLabel(`غير مؤيد ${fresh.votes_down}`).setEmoji('👎').setStyle(ButtonStyle.Danger))]});}
 }
 function attach(client) {
-  client.on('messageCreate', async message=>{if(!message.guild||message.author.bot)return;const s=settings(client.db,message.guild.id);if(s.xp_enabled){const key=`${message.guild.id}:${message.author.id}`,last=xpCache.get(key)||0;if(Date.now()-last>=XP_COOLDOWN){xpCache.set(key,Date.now());const r=addXp(client.db,message.guild.id,message.author.id,10+Math.floor(Math.random()*11));if(r.level>r.oldLevel){const ch=s.level_channel_id?message.guild.channels.cache.get(s.level_channel_id):message.channel;ch?.send(`🎉 مبروك <@${message.author.id}>! وصلت إلى المستوى **${r.level}**.`).catch(()=>{});}}}});
+  client.on('messageCreate', async message=>{
+    if(!message.guild||message.author.bot)return;
+    const s=settings(client.db,message.guild.id), c=client.db.prepare('SELECT * FROM xp_config WHERE guild_id=?').get(message.guild.id)||{enabled:s.xp_enabled,cooldown_seconds:60,daily_cap:1000,base_xp:10,ignored_channels:'[]'};
+    const ignored=safeJson(c.ignored_channels); if(!s.xp_enabled||c.enabled===0||ignored.includes(message.channel.id))return;
+    const key=`${message.guild.id}:${message.author.id}`,now=Date.now(),last=xpCache.get(key)||0,contentHash=hash(message.content.trim().toLowerCase());
+    if(now-last<Math.max(5,Number(c.cooldown_seconds)||60)*1000)return;
+    const day=new Date(now).toISOString().slice(0,10),daily=client.db.prepare('SELECT * FROM xp_daily WHERE guild_id=? AND user_id=? AND day=?').get(message.guild.id,message.author.id,day);
+    if(daily?.last_hash===contentHash||Number(daily?.earned||0)>=Number(c.daily_cap||1000))return;
+    const amount=Math.max(1,Number(c.base_xp)||10)+Math.floor(Math.random()*6),allowed=Math.min(amount,Math.max(0,Number(c.daily_cap||1000)-Number(daily?.earned||0)));if(!allowed)return;
+    xpCache.set(key,now);client.db.prepare('INSERT INTO xp_daily(guild_id,user_id,day,earned,last_hash,last_at) VALUES(?,?,?,?,?,?) ON CONFLICT(guild_id,user_id,day) DO UPDATE SET earned=xp_daily.earned+excluded.earned,last_hash=excluded.last_hash,last_at=excluded.last_at').run(message.guild.id,message.author.id,day,allowed,contentHash,now);
+    const r=addXp(client.db,message.guild.id,message.author.id,allowed);if(r.level>r.oldLevel){const ch=c.level_channel_id?message.guild.channels.cache.get(c.level_channel_id):(s.level_channel_id?message.guild.channels.cache.get(s.level_channel_id):message.channel);ch?.send(`🎉 مبروك <@${message.author.id}>! وصلت إلى المستوى **${r.level}**.`).catch(()=>{});}
+  });
   client.on('guildMemberAdd',member=>{const s=settings(client.db,member.guild.id);if(s.autorole_id){const role=member.guild.roles.cache.get(s.autorole_id);if(role&&role.position<member.guild.members.me?.roles.highest.position)member.roles.add(role,'Auto-role').catch(()=>{});}});
   client.on('guildMemberRemove',member=>{const s=settings(client.db,member.guild.id),ch=s.goodbye_channel_id&&member.guild.channels.cache.get(s.goodbye_channel_id);ch?.send(`👋 غادر السيرفر **${member.user?.tag||member.id}**.`).catch(()=>{});});
   client.on('ready',()=>{scheduleGiveaways(client);setInterval(()=>scheduleGiveaways(client),60_000).unref();});
