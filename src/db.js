@@ -62,6 +62,8 @@ CREATE TABLE IF NOT EXISTS tickets (
   created_at INTEGER NOT NULL,
   closed_at INTEGER
 );
+CREATE TABLE IF NOT EXISTS voice_consents (guild_id TEXT NOT NULL, user_id TEXT NOT NULL, consented_at INTEGER NOT NULL, PRIMARY KEY(guild_id, user_id));
+CREATE TABLE IF NOT EXISTS voice_sessions (guild_id TEXT PRIMARY KEY, text_channel_id TEXT NOT NULL, notice_message_id TEXT NOT NULL, started_at INTEGER NOT NULL);
 `);
 
 
@@ -110,4 +112,9 @@ function getTicket(channelId) { return db.prepare('SELECT * FROM tickets WHERE c
 function setTicket(channelId, values) { const allowed=['status','claimed_by','closed_at']; const entries=Object.entries(values).filter(([k])=>allowed.includes(k)); if(!entries.length) return; db.prepare(`UPDATE tickets SET ${entries.map(([k])=>`${k}=@${k}`).join(', ')} WHERE channel_id=@channel_id`).run({channel_id:channelId,...Object.fromEntries(entries)}); }
 function deleteTicket(channelId) { db.prepare('DELETE FROM tickets WHERE channel_id=?').run(channelId); }
 function stats(guildId) { return db.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status IN ('open','claimed') THEN 1 ELSE 0 END) AS open, SUM(CASE WHEN status='closed' THEN 1 ELSE 0 END) AS closed FROM tickets WHERE guild_id=?").get(guildId); }
-module.exports = { db, getSettings, ensureSettings, updateSettings, getCategories, upsertCategory, getRoleButtons, findRoleButtonByRole, upsertRoleButton, findOpenTickets, createTicket, getTicket, setTicket, claimTicket, closeTicket, deleteTicket, stats };
+function setVoiceConsent(guildId, userId, enabled) { if (enabled) db.prepare('INSERT INTO voice_consents (guild_id,user_id,consented_at) VALUES (?,?,?) ON CONFLICT(guild_id,user_id) DO UPDATE SET consented_at=excluded.consented_at').run(guildId,userId,now()); else db.prepare('DELETE FROM voice_consents WHERE guild_id=? AND user_id=?').run(guildId,userId); }
+function hasVoiceConsent(guildId, userId) { return Boolean(db.prepare('SELECT 1 FROM voice_consents WHERE guild_id=? AND user_id=?').get(guildId,userId)); }
+function startVoiceSession(guildId, textChannelId, noticeMessageId) { db.prepare('INSERT INTO voice_sessions (guild_id,text_channel_id,notice_message_id,started_at) VALUES (?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET text_channel_id=excluded.text_channel_id,notice_message_id=excluded.notice_message_id,started_at=excluded.started_at').run(guildId,textChannelId,noticeMessageId,now()); }
+function getVoiceSession(guildId) { return db.prepare('SELECT * FROM voice_sessions WHERE guild_id=?').get(guildId); }
+function stopVoiceSession(guildId) { db.prepare('DELETE FROM voice_sessions WHERE guild_id=?').run(guildId); }
+module.exports = { db, getSettings, ensureSettings, updateSettings, getCategories, upsertCategory, getRoleButtons, findRoleButtonByRole, upsertRoleButton, findOpenTickets, createTicket, getTicket, setTicket, claimTicket, closeTicket, deleteTicket, stats, setVoiceConsent, hasVoiceConsent, startVoiceSession, getVoiceSession, stopVoiceSession };
