@@ -60,4 +60,19 @@ async function stopIfEmpty(guild) {
   if (channel && channel.members.filter(m => !m.user.bot).size === 0) await stopRecording(guild);
 }
 function disconnect(guild) { stopRecording(guild).catch(() => {}); getVoiceConnection(guild.id)?.destroy(); active.delete(guild.id); }
-module.exports = { connect, status, startRecording, stopRecording, stopIfEmpty, disconnect, subscribeMember, active };
+function cleanupRecordings(retentionDays = Number(process.env.RECORDINGS_RETENTION_DAYS || 30)) {
+  const days = Math.max(1, Math.min(3650, Number(retentionDays) || 30));
+  const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
+  const dir = recordingsDir();
+  if (!fs.existsSync(dir)) return { scanned: 0, deleted: 0 };
+  let scanned = 0, deleted = 0;
+  for (const name of fs.readdirSync(dir)) {
+    const file = path.join(dir, name);
+    let stat; try { stat = fs.statSync(file); } catch { continue; }
+    if (!stat.isFile()) continue;
+    scanned++;
+    if (stat.mtimeMs < cutoff) { try { fs.unlinkSync(file); deleted++; } catch (e) { console.warn('[voice] cleanup failed', file, e.message); } }
+  }
+  return { scanned, deleted, retentionDays: days };
+}
+module.exports = { connect, status, startRecording, stopRecording, stopIfEmpty, disconnect, subscribeMember, cleanupRecordings, active };

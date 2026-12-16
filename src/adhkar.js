@@ -6,6 +6,8 @@ const {
   SlashCommandBuilder,
   ChannelType,
 } = require('discord.js');
+const fs = require('fs');
+const path = require('path');
 
 const TYPES = {
   morning: { label: 'أذكار الصباح', emoji: '🌤️', color: '#D6A84F', window: 'morning' },
@@ -83,6 +85,17 @@ function ensureSchema(db) {
   `);
   const insert = db.prepare('INSERT OR IGNORE INTO adhkar_items(kind,text,source,count,position) VALUES (?,?,?,?,?)');
   DEFAULTS.forEach((row, i) => insert.run(row[0], row[1], row[2], row[3], i));
+  const catalogPath = path.join(__dirname, '..', 'data', 'adhkar-catalog.json');
+  if (fs.existsSync(catalogPath)) {
+    try {
+      const catalog = JSON.parse(fs.readFileSync(catalogPath, 'utf8'));
+      const rows = Array.isArray(catalog.items) ? catalog.items : [];
+      rows.forEach((row, i) => {
+        if (!row?.text || !['morning','evening','sleep','general'].includes(row.kind)) return;
+        insert.run(row.kind, String(row.text).slice(0, 10000), String(row.source || 'حصن المسلم').slice(0, 1000), Math.max(1, Number(row.count) || 1), 1000 + i);
+      });
+    } catch (error) { console.warn('Could not load adhkar catalog:', error.message); }
+  }
 }
 
 function now() { return Date.now(); }
