@@ -47,6 +47,7 @@ function safeText(value,max=60) { return String(value||'').replace(/[\u0000-\u00
 
 async function renderWelcomeCard({member,guild,count,rulesChannelId=null,theme='nebula',color='#7c5ce7',title=null}) {
   const canvas=createCanvas(WIDTH,HEIGHT),ctx=canvas.getContext('2d');
+  ctx.direction='rtl';
   const themes={nebula:'welcome-nebula.png',oasis:'welcome-oasis.png',aurora:'welcome-aurora.png'};
   const background=themes[theme]||themes.nebula;
   try {
@@ -80,7 +81,8 @@ async function renderWelcomeCard({member,guild,count,rulesChannelId=null,theme='
   ctx.fillStyle='rgba(255,255,255,.78)';ctx.font='500 24px WelcomeArabic, Arial, sans-serif';fitText(ctx,guildName,780,24,'500');ctx.fillText(guildName,WIDTH/2,483);
   const badgeText=`العضو رقم ${Number(count)||0}`;ctx.font='700 21px WelcomeArabic, Arial, sans-serif';const badgeWidth=Math.max(220,ctx.measureText(badgeText).width+56);
   roundedRect(ctx,(WIDTH-badgeWidth)/2,520,badgeWidth,54,27);ctx.fillStyle='rgba(255,255,255,.15)';ctx.fill();ctx.strokeStyle=accent;ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.fillText(badgeText,WIDTH/2,547);
-  ctx.textAlign='left';ctx.fillStyle='rgba(255,255,255,.72)';ctx.font='500 17px WelcomeMixed, Arial, sans-serif';ctx.fillText(tag,92,592);
+  ctx.direction='ltr';ctx.textAlign='left';ctx.fillStyle='rgba(255,255,255,.72)';ctx.font='500 17px WelcomeMixed, Arial, sans-serif';ctx.fillText(tag,92,592);
+  ctx.direction='rtl';
   const joined=member?.joinedAt?new Date(member.joinedAt).toLocaleDateString('ar',{year:'numeric',month:'short',day:'numeric'}):'';
   if(joined){ctx.textAlign='right';ctx.fillText(`تاريخ الانضمام ${joined}`,WIDTH-92,592);}
   if(rulesChannelId){ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,.67)';ctx.font='500 16px WelcomeArabic, Arial, sans-serif';ctx.fillText('لا تنسَ الاطلاع على القوانين',WIDTH/2,625);}
