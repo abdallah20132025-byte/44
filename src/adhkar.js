@@ -116,6 +116,7 @@ function updateSettings(db, guildId, values) {
   return settings(db, guildId);
 }
 function validTime(value) { return /^([01]\d|2[0-3]):[0-5]\d$/.test(value); }
+function validTimezone(value) { try { new Intl.DateTimeFormat('en-US', { timeZone: value }).format(); return true; } catch { return false; } }
 function getItem(db, kind, offset = 0) {
   const rows = db.prepare('SELECT * FROM adhkar_items WHERE kind IN (?,?) AND enabled=1 ORDER BY position,id').all(kind, kind === 'sleep' ? 'general' : 'general');
   if (!rows.length) return null;
@@ -163,7 +164,7 @@ function commands() {
     new SlashCommandBuilder().setName('adhkar-panel').setDescription('إرسال لوحة نظام الأذكار في هذه القناة').setDefaultMemberPermissions(32),
     new SlashCommandBuilder().setName('adhkar-config').setDescription('عرض أو تعديل إعدادات نظام الأذكار').setDefaultMemberPermissions(32).addStringOption(o=>o.setName('timezone').setDescription('المنطقة الزمنية IANA مثل Asia/Riyadh').setRequired(false)).addStringOption(o=>o.setName('morning').setDescription('وقت الصباح HH:MM').setRequired(false)).addStringOption(o=>o.setName('evening').setDescription('وقت المساء HH:MM').setRequired(false)).addStringOption(o=>o.setName('sleep').setDescription('وقت النوم HH:MM').setRequired(false)),
     new SlashCommandBuilder().setName('adhkar-now').setDescription('إرسال ذكر الآن').addStringOption(o=>o.setName('type').setDescription('نوع الذكر').setRequired(false).addChoices({name:'الصباح',value:'morning'},{name:'المساء',value:'evening'},{name:'النوم',value:'sleep'},{name:'متنوع',value:'general'})),
-    new SlashCommandBuilder().setName('adhkar-subscribe').setDescription('تفعيل أو إيقاف تذكيرات الأذكار لك').addBooleanOption(o=>o.setName('enabled').setDescription('تفعيل التذكيرات').setRequired(true)),
+    new SlashCommandBuilder().setName('adhkar-subscribe').setDescription('تفعيل أو إيقاف تذكيرات الأذكار لك').addBooleanOption(o=>o.setName('enabled').setDescription('تفعيل التذكيرات').setRequired(true)).addStringOption(o=>o.setName('morning').setDescription('وقت الصباح HH:MM، حسب منطقة السيرفر').setRequired(false)).addStringOption(o=>o.setName('evening').setDescription('وقت المساء HH:MM، حسب منطقة السيرفر').setRequired(false)).addStringOption(o=>o.setName('sleep').setDescription('وقت النوم HH:MM، حسب منطقة السيرفر').setRequired(false)),
     new SlashCommandBuilder().setName('adhkar-stats').setDescription('عرض إحصائيات الأذكار').setDefaultMemberPermissions(32),
   ].map(c=>c.toJSON());
 }
@@ -180,9 +181,9 @@ async function handleCommand(i) {
   if (['setup-adhkar','adhkar-panel','adhkar-config','adhkar-stats'].includes(i.commandName) && !isAdmin(i)) return i.reply({content:'❌ هذا الأمر مخصص لإدارة السيرفر.',ephemeral:true});
   if (i.commandName === 'setup-adhkar') { updateSettings(database,i.guild.id,{enabled:1,channel_id:i.channel.id}); return i.reply({embeds:[panelEmbed(settings(database,i.guild.id),i.guild)],components:panelRows(),ephemeral:true}); }
   if (i.commandName === 'adhkar-panel') { const s=updateSettings(database,i.guild.id,{channel_id:i.channel.id,enabled:1}); const msg=await i.channel.send({embeds:[panelEmbed(s,i.guild)],components:panelRows()}); updateSettings(database,i.guild.id,{panel_channel_id:i.channel.id,panel_message_id:msg.id}); return i.reply({content:`✅ تم إرسال لوحة الأذكار: ${msg}`,ephemeral:true}); }
-  if (i.commandName === 'adhkar-config') { const values={}; for (const [key,opt] of [['timezone','timezone'],['morning','morning_time'],['evening','evening_time'],['sleep','sleep_time']]) { const v=i.options.getString(key); if(v){ if(key!=='timezone'&&!validTime(v)) return i.reply({content:`❌ وقت ${key} يجب أن يكون بصيغة HH:MM.`,ephemeral:true}); values[opt]=v; }} const s=updateSettings(database,i.guild.id,values); return i.reply({content:`📿 **إعدادات الأذكار**\nالحالة: ${s.enabled?'مفعلة':'متوقفة'}\nالقناة: ${s.channel_id ? '<#'+s.channel_id+'>' : 'غير محددة'}\nالمنطقة: ${s.timezone}\nالصباح: ${s.morning_time}\nالمساء: ${s.evening_time}\nالنوم: ${s.sleep_time}\n\nلتغييرها: /adhkar-config timezone:Asia/Riyadh morning:06:00 evening:17:30 sleep:22:30`,ephemeral:true}); }
+  if (i.commandName === 'adhkar-config') { const values={}; for (const [key,opt] of [['timezone','timezone'],['morning','morning_time'],['evening','evening_time'],['sleep','sleep_time']]) { const v=i.options.getString(key); if(v){ if(key==='timezone'&&!validTimezone(v)) return i.reply({content:'❌ المنطقة الزمنية غير صالحة. استخدم اسم IANA مثل Asia/Riyadh أو Europe/London.',ephemeral:true}); if(key!=='timezone'&&!validTime(v)) return i.reply({content:`❌ وقت ${key} يجب أن يكون بصيغة HH:MM.`,ephemeral:true}); values[opt]=v; }} const s=updateSettings(database,i.guild.id,values); return i.reply({content:`📿 **إعدادات الأذكار**\nالحالة: ${s.enabled?'مفعلة':'متوقفة'}\nالقناة: ${s.channel_id ? '<#'+s.channel_id+'>' : 'غير محددة'}\nالمنطقة: ${s.timezone}\nالصباح: ${s.morning_time}\nالمساء: ${s.evening_time}\nالنوم: ${s.sleep_time}\n\nلتغييرها: /adhkar-config timezone:Asia/Riyadh morning:06:00 evening:17:30 sleep:22:30`,ephemeral:true}); }
   if (i.commandName === 'adhkar-now') return sendItem(i, i.options.getString('type') || 'general');
-  if (i.commandName === 'adhkar-subscribe') { const enabled=i.options.getBoolean('enabled'); upsertSubscription(database,i.guild.id,i.user.id,{enabled:enabled?1:0}); return i.reply({content:enabled?'🔔 تم تفعيل تذكيرات الأذكار لك. ستصلك في الخاص عند أوقات السيرفر.':'🔕 تم إيقاف تذكيرات الأذكار لك.',ephemeral:true}); }
+  if (i.commandName === 'adhkar-subscribe') { const enabled=i.options.getBoolean('enabled'), server=settings(database,i.guild.id), values={enabled:enabled?1:0}; for(const [option,key] of [['morning','morning_time'],['evening','evening_time'],['sleep','sleep_time']]){const value=i.options.getString(option);if(value){if(!validTime(value))return i.reply({content:`❌ وقت ${option} يجب أن يكون بصيغة HH:MM.`,ephemeral:true});values[key]=value;}} if(enabled){const existing=subscription(database,i.guild.id,i.user.id);for(const [key,serverKey] of [['morning_time','morning_time'],['evening_time','evening_time'],['sleep_time','sleep_time']])if(!existing?.[key]&&!values[key])values[key]=server[serverKey];} upsertSubscription(database,i.guild.id,i.user.id,values); return i.reply({content:enabled?'🔔 تم تفعيل تذكيرات الأذكار لك. ستصلك في الخاص حسب الأوقات المحفوظة.':'🔕 تم إيقاف التذكيرات لك.',ephemeral:true}); }
   if (i.commandName === 'adhkar-stats') { const s=database.prepare('SELECT COUNT(*) AS total, COUNT(DISTINCT user_id) AS users FROM adhkar_events WHERE guild_id=?').get(i.guild.id); const subs=database.prepare('SELECT COUNT(*) AS n FROM adhkar_subscriptions WHERE guild_id=? AND enabled=1').get(i.guild.id); return i.reply({content:`📊 **إحصائيات الأذكار**\nالمشاهدات: **${s.total||0}**\nالمستفيدون: **${s.users||0}**\nالتذكيرات المفعلة: **${subs.n||0}**`,ephemeral:true}); }
 }
 async function handleButton(i) {
@@ -193,17 +194,18 @@ async function handleButton(i) {
 }
 function localParts(date, timeZone) { const f=new Intl.DateTimeFormat('en-CA',{timeZone,year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}); const p=Object.fromEntries(f.formatToParts(date).filter(x=>x.type!=='literal').map(x=>[x.type,x.value])); return {date:`${p.year}-${p.month}-${p.day}`,time:`${p.hour}:${p.minute}`}; }
 async function schedulerTick(client, database) {
-  for (const s of database.prepare('SELECT * FROM adhkar_settings WHERE enabled=1 AND channel_id IS NOT NULL').all()) {
-    const parts=localParts(new Date(),s.timezone||'Asia/Riyadh');
-    const due=[['morning',s.morning_time],['evening',s.evening_time],['sleep',s.sleep_time]].find(([,t])=>t===parts.time);
-    if (!due) continue;
-    const key=`last_${due[0]}`;
-    const subs=database.prepare(`SELECT * FROM adhkar_subscriptions WHERE guild_id=? AND enabled=1 AND ${key} IS NOT ?`).all(s.guild_id,parts.date);
+  for (const s of database.prepare('SELECT * FROM adhkar_settings WHERE enabled=1').all()) {
+    let parts;try{parts=localParts(new Date(),s.timezone||'Asia/Riyadh')}catch(error){console.warn('[adhkar] invalid timezone for guild',s.guild_id);continue;}
+    const subs=database.prepare('SELECT * FROM adhkar_subscriptions WHERE guild_id=? AND enabled=1').all(s.guild_id);
     for (const sub of subs) {
+      const due=[['morning',sub.morning_time||s.morning_time],['evening',sub.evening_time||s.evening_time],['sleep',sub.sleep_time||s.sleep_time]].find(([,t])=>t===parts.time);
+      if(!due)continue;
+      const key=`last_${due[0]}`;
+      if(sub[key]===parts.date)continue;
       const user=await client.users.fetch(sub.user_id).catch(()=>null); if(!user) continue;
       const item=getItem(database,due[0]); if(!item) continue;
       await user.send({embeds:[itemEmbed(item,due[0],{name:'تذكيرك اليوم'})],components:itemRows(due[0],item.id)}).then(()=>{database.prepare(`UPDATE adhkar_subscriptions SET ${key}=?,updated_at=? WHERE guild_id=? AND user_id=?`).run(parts.date,now(),s.guild_id,sub.user_id); record(database,s.guild_id,sub.user_id,due[0],item.id,'scheduled');}).catch(()=>{});
     }
   }
 }
-module.exports={ensureSchema,commands,handleCommand,handleButton,schedulerTick,settings,panelEmbed,panelRows};
+module.exports={ensureSchema,commands,handleCommand,handleButton,schedulerTick,settings,panelEmbed,panelRows,validTime,validTimezone};
