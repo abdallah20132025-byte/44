@@ -16,7 +16,7 @@ test('rules schema is idempotent and seeds usable defaults', () => {
 test('rules commands are unique and cover setup, publishing and management', () => {
   const names = rules.commands().map(c => c.name);
   assert.equal(new Set(names).size, names.length);
-  for (const name of ['setup-rules','rules-panel','rules-config','rules-add-category','rules-add','rules-list']) assert.ok(names.includes(name));
+  for (const name of ['rules-setup','rules-panel','rules-config','rules-add-category','rules-add','rules-list']) assert.ok(names.includes(name));
 });
 
 test('rules settings persist custom presentation safely', () => {

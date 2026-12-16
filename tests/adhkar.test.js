@@ -16,7 +16,7 @@ test('adhkar commands are unique and expose user/admin flows', () => {
   const commands = adhkar.commands();
   const names = commands.map(c => c.name);
   assert.equal(new Set(names).size, names.length);
-  for (const name of ['setup-adhkar', 'adhkar-panel', 'adhkar-config', 'adhkar-now', 'adhkar-subscribe', 'adhkar-stats']) assert.ok(names.includes(name));
+  for (const name of ['adhkar-setup', 'adhkar-panel', 'adhkar-config', 'adhkar-now', 'adhkar-subscribe', 'adhkar-stats']) assert.ok(names.includes(name));
 });
 
 test('adhkar settings and subscriptions persist safely', () => {

@@ -7,7 +7,7 @@ const { renderWelcomeCard } = require('./welcome-card');
 const TEXT_CHANNEL_TYPES=[ChannelType.GuildText,ChannelType.GuildAnnouncement];
 const ADMIN=PermissionFlagsBits.ManageGuild;
 const commands=[
-  new SlashCommandBuilder().setName('welcome-config').setDescription('إعداد نظام الترحيب المتقدم').setDefaultMemberPermissions(ADMIN)
+  new SlashCommandBuilder().setName('welcome-config').setDescription('ضبط الترحيب والقناة والبطاقة والرسالة الخاصة والرتبة').setDefaultMemberPermissions(ADMIN)
     .addBooleanOption(o=>o.setName('enabled').setDescription('تشغيل أو إيقاف الترحيب'))
     .addChannelOption(o=>o.setName('channel').setDescription('قناة رسائل الترحيب').addChannelTypes(...TEXT_CHANNEL_TYPES))
     .addChannelOption(o=>o.setName('log_channel').setDescription('قناة سجل الترحيب').addChannelTypes(...TEXT_CHANNEL_TYPES))
@@ -16,23 +16,23 @@ const commands=[
     .addBooleanOption(o=>o.setName('card').setDescription('إرفاق بطاقة ترحيب مرئية'))
     .addBooleanOption(o=>o.setName('dm').setDescription('إرسال ترحيب خاص للعضو'))
     .addBooleanOption(o=>o.setName('include_bots').setDescription('إرسال الترحيب للبوتات أيضًا')),
-  new SlashCommandBuilder().setName('welcome-template').setDescription('تخصيص قالب الترحيب العام أو الخاص').setDefaultMemberPermissions(ADMIN)
+  new SlashCommandBuilder().setName('welcome-template').setDescription('تخصيص نص الترحيب العام أو رسالة الترحيب الخاصة').setDefaultMemberPermissions(ADMIN)
     .addStringOption(o=>o.setName('type').setDescription('أين يرسل القالب').setRequired(true).addChoices({name:'رسالة القناة',value:'channel'},{name:'الرسالة الخاصة',value:'dm'}))
     .addStringOption(o=>o.setName('text').setDescription('النص؛ استخدم المتغيرات الموضحة في /welcome-status').setRequired(true).setMaxLength(1000)),
-  new SlashCommandBuilder().setName('welcome-design').setDescription('تغيير خلفية وألوان وعنوان بطاقة الترحيب').setDefaultMemberPermissions(ADMIN)
+  new SlashCommandBuilder().setName('welcome-design').setDescription('تغيير خلفية بطاقة الترحيب ولونها وعنوانها').setDefaultMemberPermissions(ADMIN)
     .addStringOption(o=>o.setName('theme').setDescription('الخلفية الفنية').addChoices({name:'سديم بنفسجي',value:'nebula'},{name:'واحة عربية',value:'oasis'},{name:'شفق أخضر',value:'aurora'}))
     .addStringOption(o=>o.setName('color').setDescription('لون الإطار HEX مثل #7c5ce7').setMaxLength(7))
     .addStringOption(o=>o.setName('title').setDescription('عنوان الصورة؛ {username} و{server} و{count}').setMaxLength(100)),
-  new SlashCommandBuilder().setName('welcome-phrases').setDescription('إدارة نصوص ترحيب بديلة عشوائية').setDefaultMemberPermissions(ADMIN)
+  new SlashCommandBuilder().setName('welcome-phrases').setDescription('إضافة أو عرض أو حذف صيغ الترحيب البديلة').setDefaultMemberPermissions(ADMIN)
     .addStringOption(o=>o.setName('action').setDescription('الإجراء').setRequired(true).addChoices({name:'إضافة نص بديل',value:'add'},{name:'عرض النصوص',value:'list'},{name:'حذف كل النصوص البديلة',value:'clear'}))
     .addStringOption(o=>o.setName('text').setDescription('النص البديل (مطلوب عند الإضافة)').setMaxLength(500)),
   new SlashCommandBuilder().setName('welcome-clear').setDescription('مسح قناة أو رتبة من إعدادات الترحيب').setDefaultMemberPermissions(ADMIN)
     .addStringOption(o=>o.setName('setting').setDescription('الإعداد الذي تريد مسحه').setRequired(true).addChoices({name:'قناة الترحيب',value:'channel_id'},{name:'قناة السجل',value:'log_channel_id'},{name:'قناة القوانين',value:'rules_channel_id'},{name:'الرتبة التلقائية',value:'auto_role_id'})),
-  new SlashCommandBuilder().setName('welcome-status').setDescription('عرض حالة وإعدادات الترحيب').setDefaultMemberPermissions(ADMIN),
-  new SlashCommandBuilder().setName('welcome-stats').setDescription('إحصاءات الترحيب خلال آخر 24 ساعة والإجمالي').setDefaultMemberPermissions(ADMIN),
-  new SlashCommandBuilder().setName('welcome-preview').setDescription('معاينة بطاقة الترحيب لنفسك'),
-  new SlashCommandBuilder().setName('welcome-test').setDescription('إرسال تجربة إلى قناة الترحيب').setDefaultMemberPermissions(ADMIN),
-  new SlashCommandBuilder().setName('welcome-reset').setDescription('إيقاف الترحيب ومسح إعداداته ونصوصه البديلة').setDefaultMemberPermissions(ADMIN)
+  new SlashCommandBuilder().setName('welcome-status').setDescription('عرض حالة الترحيب وإعداداته الحالية').setDefaultMemberPermissions(ADMIN),
+  new SlashCommandBuilder().setName('welcome-stats').setDescription('عرض إحصاءات الترحيب خلال آخر 24 ساعة والإجمالي').setDefaultMemberPermissions(ADMIN),
+  new SlashCommandBuilder().setName('welcome-preview').setDescription('معاينة بطاقة الترحيب والقالب برسالة خاصة'),
+  new SlashCommandBuilder().setName('welcome-test').setDescription('إرسال رسالة اختبار إلى قناة الترحيب').setDefaultMemberPermissions(ADMIN),
+  new SlashCommandBuilder().setName('welcome-reset').setDescription('إيقاف الترحيب وإعادة إعداداته إلى الوضع الافتراضي').setDefaultMemberPermissions(ADMIN)
 ].map(c=>c.toJSON());
 
 function mentionRules(id) { return id ? `<#${id}>` : 'غير محددة'; }

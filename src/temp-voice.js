@@ -24,18 +24,18 @@ function ensureSchema(db = require('./db').db) {
 }
 
 const commands = [
-  new SlashCommandBuilder().setName('tempvoice-setup').setDescription('إعداد نظام الغرف الصوتية المؤقتة')
+  new SlashCommandBuilder().setName('tempvoice-setup').setDescription('إعداد لوبي الغرف المؤقتة والفئة وقالب اسم الغرفة')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addChannelOption(o => o.setName('lobby').setDescription('قناة الانضمام').addChannelTypes(ChannelType.GuildVoice).setRequired(true))
     .addChannelOption(o => o.setName('category').setDescription('فئة إنشاء الغرف').addChannelTypes(ChannelType.GuildCategory).setRequired(true))
     .addStringOption(o => o.setName('template').setDescription('قالب الاسم (استخدم {username})').setRequired(true).setMaxLength(90))
     .addIntegerOption(o => o.setName('limit').setDescription('الحد الافتراضي للأعضاء (0 بلا حد)').setMinValue(0).setMaxValue(99)),
-  new SlashCommandBuilder().setName('tempvoice-room').setDescription('إدارة غرفتك الصوتية المؤقتة')
+  new SlashCommandBuilder().setName('tempvoice-room').setDescription('إدارة غرفتك المؤقتة: الاسم والحد والقفل والنقل والحذف')
     .addStringOption(o => o.setName('action').setDescription('الإجراء').setRequired(true)
       .addChoices(...['name','limit','lock','unlock','transfer','delete'].map(x => ({name:x,value:x}))))
     .addStringOption(o => o.setName('value').setDescription('اسم جديد أو حد أعضاء'))
     .addUserOption(o => o.setName('member').setDescription('المالك الجديد عند النقل')),
-  new SlashCommandBuilder().setName('tempvoice-status').setDescription('عرض إعدادات نظام الغرف المؤقتة')
+  new SlashCommandBuilder().setName('tempvoice-status').setDescription('عرض إعدادات لوبي الغرف الصوتية المؤقتة')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
 ].map(c => c.toJSON());
 const commandNames = commands.map(c => c.name);

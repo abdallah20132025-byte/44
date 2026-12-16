@@ -57,18 +57,18 @@ function getRule(db, id, guildId) {
 
 const admin = builder => builder.setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild);
 const commands = [
-  admin(new SlashCommandBuilder().setName('automation-add').setDescription('إضافة قاعدة أتمتة')
+  admin(new SlashCommandBuilder().setName('automation-add').setDescription('إنشاء قاعدة تلقائية لحدث انضمام أو كلمة مفتاحية')
     .addStringOption(o=>o.setName('event').setDescription('الحدث').setRequired(true).addChoices({name:'انضمام عضو',value:'member_join'},{name:'رسالة تحتوي كلمة',value:'keyword_message'}))
     .addStringOption(o=>o.setName('action').setDescription('الإجراء').setRequired(true).addChoices({name:'رسالة ترحيب',value:'welcome_message'},{name:'رسالة سجل',value:'log_message'},{name:'إسناد رتبة',value:'assign_role'}))
     .addStringOption(o=>o.setName('trigger').setDescription('النص المطابق للحدث keyword_message').setMaxLength(MAX_TRIGGER_LENGTH))
     .addChannelOption(o=>o.setName('channel').setDescription('قناة الرسالة').addChannelTypes(ChannelType.GuildText))
     .addRoleOption(o=>o.setName('role').setDescription('الرتبة لإجراء assign_role'))
     .addStringOption(o=>o.setName('message').setDescription('نص الرسالة (يدعم {user} و{server})').setMaxLength(MAX_MESSAGE_LENGTH))),
-  admin(new SlashCommandBuilder().setName('automation-list').setDescription('عرض قواعد الأتمتة')),
-  admin(new SlashCommandBuilder().setName('automation-toggle').setDescription('تفعيل أو إيقاف قاعدة')
+  admin(new SlashCommandBuilder().setName('automation-list').setDescription('عرض قواعد الأتمتة وحالتها وإجراءاتها')),
+  admin(new SlashCommandBuilder().setName('automation-toggle').setDescription('تشغيل قاعدة أتمتة أو إيقافها')
     .addIntegerOption(o=>o.setName('id').setDescription('رقم القاعدة').setRequired(true).setMinValue(1))
     .addBooleanOption(o=>o.setName('enabled').setDescription('تفعيل؟').setRequired(true))),
-  admin(new SlashCommandBuilder().setName('automation-delete').setDescription('حذف قاعدة أتمتة')
+  admin(new SlashCommandBuilder().setName('automation-delete').setDescription('حذف قاعدة أتمتة من هذا السيرفر')
     .addIntegerOption(o=>o.setName('id').setDescription('رقم القاعدة').setRequired(true).setMinValue(1)))
 ].map(c=>c.toJSON());
 const commandNames = new Set(commands.map(c=>c.name));

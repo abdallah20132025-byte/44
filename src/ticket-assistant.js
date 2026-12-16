@@ -62,14 +62,14 @@ function enabled(db,guildId) {
 }
 
 const commands=[
-  new SlashCommandBuilder().setName('ticket-assistant').setDescription('تفعيل أو إيقاف مساعد التذاكر').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).addBooleanOption(o=>o.setName('enabled').setDescription('التفعيل').setRequired(true)),
-  new SlashCommandBuilder().setName('ticket-faq').setDescription('إدارة قاعدة FAQ المعتمدة').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+  new SlashCommandBuilder().setName('ticket-assistant').setDescription('تفعيل أو إيقاف اقتراحات مساعد التذاكر لهذا السيرفر').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild).addBooleanOption(o=>o.setName('enabled').setDescription('التفعيل').setRequired(true)),
+  new SlashCommandBuilder().setName('ticket-faq').setDescription('إضافة أو عرض أو حذف إجابات FAQ المعتمدة للدعم').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption(o=>o.setName('action').setDescription('الإجراء').setRequired(true).addChoices({name:'إضافة',value:'add'},{name:'عرض',value:'list'},{name:'حذف',value:'remove'}))
     .addStringOption(o=>o.setName('question').setDescription('السؤال').setMaxLength(MAX_QUESTION).setRequired(false))
     .addStringOption(o=>o.setName('answer').setDescription('الإجابة').setMaxLength(MAX_ANSWER).setRequired(false))
     .addStringOption(o=>o.setName('source').setDescription('مصدر/مرجع داخلي').setMaxLength(MAX_SOURCE).setRequired(false))
     .addIntegerOption(o=>o.setName('id').setDescription('معرّف FAQ للحذف').setMinValue(1).setRequired(false)),
-  new SlashCommandBuilder().setName('ticket-ai-suggest').setDescription('اقتراح داخلي مستند إلى FAQ لتذكرة مفتوحة').addStringOption(o=>o.setName('question').setDescription('سؤال مختصر عن المشكلة؛ لا تُدرج أسراراً').setMaxLength(MAX_QUERY).setRequired(true))
+  new SlashCommandBuilder().setName('ticket-ai-suggest').setDescription('اقتراح مسودة داخلية لفريق الدعم اعتمادًا على FAQ').addStringOption(o=>o.setName('question').setDescription('سؤال مختصر عن المشكلة؛ لا تُدرج أسراراً').setMaxLength(MAX_QUERY).setRequired(true))
 ].map(c=>c.toJSON());
 const commandNames=new Set(commands.map(c=>c.name));
 
