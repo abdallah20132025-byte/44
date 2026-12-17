@@ -43,7 +43,15 @@ const commands = [
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption(o => o.setName('title').setDescription('عنوان اللوحة').setRequired(false).setMaxLength(256))
     .addStringOption(o => o.setName('description').setDescription('وصف اللوحة').setRequired(false).setMaxLength(4000))
-    .addStringOption(o => o.setName('color').setDescription('لون HEX مثل #ff7a00').setRequired(false).setMaxLength(7))
+    .addStringOption(o => o.setName('color').setDescription('اختر لون اللوحة من القائمة').setRequired(false).addChoices(
+      { name: 'برتقالي', value: '#ff7a00' },
+      { name: 'أزرق', value: '#3498db' },
+      { name: 'بنفسجي', value: '#9b59b6' },
+      { name: 'أخضر', value: '#2ecc71' },
+      { name: 'أحمر', value: '#e74c3c' },
+      { name: 'ذهبي', value: '#f1c40f' },
+      { name: 'رمادي داكن', value: '#2f3136' },
+    ))
     .addStringOption(o => o.setName('image').setDescription('رابط صورة اختياري؛ اتركه فارغًا بدون صورة').setRequired(false).setMaxLength(2000)),
 ].map(command => command.toJSON());
 const commandNames = commands.map(command => command.name);
@@ -256,7 +264,7 @@ async function handleCommand(interaction, db = require('./db').db) {
     const description = interaction.options.getString('description') ?? old.description;
     const color = interaction.options.getString('color') ?? old.color;
     const image = interaction.options.getString('image');
-    if (!/^#[0-9a-f]{6}$/i.test(color)) return reply(interaction, '❌ اللون يجب أن يكون بصيغة HEX مثل `#ff7a00`.');
+    if (!/^#[0-9a-f]{6}$/i.test(color)) return reply(interaction, '❌ اختر لونًا من قائمة الألوان المتاحة.');
     if (image && !/^https?:\/\//i.test(image)) return reply(interaction, '❌ رابط الصورة يجب أن يبدأ بـ `https://` أو `http://`، ويمكن تركه فارغًا.');
     db.prepare('UPDATE radio_panel_settings SET title=?,description=?,color=?,image_url=?,updated_at=? WHERE guild_id=?').run(title.trim() || 'نظام الراديو', description.trim() || 'اختر الإجراء المناسب من الأزرار بالأسفل لإدارة نظام الراديو.', color, image || null, Date.now(), guildId);
     await interaction.deferReply({ ephemeral: true });
