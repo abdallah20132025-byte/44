@@ -64,12 +64,25 @@ test('radio station menu hides role-restricted frequencies from unauthorized mem
 });
 
 test('slash commands expose station management and tuning with bounded option sets', () => {
-  assert.deepEqual(radio.commandNames,['radio','radio-station-add','radio-station-list','radio-station-remove']);
+  assert.deepEqual(radio.commandNames,['radio','radio-station-add','radio-station-list','radio-station-remove','radio-panel']);
   const create = radio.commands.find(c => c.name === 'radio-station-add');
   assert.equal(create.options.length,5);
   assert.deepEqual(create.options.filter(o=>o.type===8).map(o=>o.name),['listen_role','transmit_role']);
   assert.equal(create.options.find(o=>o.name==='category').type,7);
   assert.ok(radio.commands.filter(c=>c.name!=='radio').every(c=>c.default_member_permissions));
+});
+
+test('radio panel is customizable and does not add an image unless configured', () => {
+  const db = setupDb();
+  const settings = db.prepare('SELECT * FROM radio_panel_settings WHERE guild_id=?').get('missing');
+  assert.equal(settings, undefined);
+  const embed = radio.panelEmbed({title:'لوحتي',description:'وصف مخصص',color:'#123456',image_url:null},{name:'سيرفر'});
+  assert.equal(embed.data.title, 'لوحتي');
+  assert.equal(embed.data.image, undefined);
+  const withImage = radio.panelEmbed({title:'لوحتي',description:'وصف',color:'#123456',image_url:'https://example.com/radio.png'},{name:'سيرفر'});
+  assert.equal(withImage.data.image.url, 'https://example.com/radio.png');
+  assert.equal(radio.panelButtons().flatMap(row => row.components).length, 7);
+  db.close();
 });
 
 test('creating a radio station provisions its voice channel, access overwrites and database record', async () => {

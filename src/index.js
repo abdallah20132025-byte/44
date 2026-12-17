@@ -303,7 +303,9 @@ client.on('interactionCreate',async i=>{ try { if(i.isChatInputCommand()){ if(!i
 if(i.isButton() && i.customId.startsWith('adhkar_')) return adhkar.handleButton(i);
 if(i.isButton() && (i.customId.startsWith('suggest_up:')||i.customId.startsWith('suggest_down:'))) return extended.handleButton(i);
 if(i.isButton() && i.customId.startsWith('advrole:')) return adminSuite.handleButton(i);
+if(i.isButton() && i.customId.startsWith('radio_')) return radio.handleButton(i,db.db);
 if(i.isStringSelectMenu() && i.customId==='radio_station_select') return radio.handleSelect(i,db.db);
+if((i.isRoleSelectMenu?.() || i.isUserSelectMenu?.()) && i.customId.startsWith('radio_')) return radio.handleSelect(i,db.db);
 if(i.isStringSelectMenu() && i.customId==='rules_category') return rules.handleSelect(i);
 if(i.isChannelSelectMenu() && i.customId==='setup_security_log_select') { const channel=i.guild.channels.cache.get(i.values[0]); if(!channel?.isTextBased()) return i.update({content:'❌ القناة المختارة غير صالحة.',components:[]}); const key=`${i.guild.id}:${i.user.id}`, d=securitySetupDrafts.get(key)||{}; d.log_channel_id=channel.id; securitySetupDrafts.set(key,d); return i.update({content:`✅ تم اختيار قناة سجل الحماية: <#${channel.id}>. أكمل اختيار الرتبة أو اضغط بدون رتبة عزل ثم حفظ الحدود.`,components:i.message.components}); }
 if(i.isRoleSelectMenu() && i.customId==='setup_security_role_select') { const role=i.guild.roles.cache.get(i.values[0]); if(!role || role.managed || role.id===i.guild.roles.everyone.id) return i.update({content:'❌ الرتبة المختارة غير صالحة.',components:[]}); const key=`${i.guild.id}:${i.user.id}`, d=securitySetupDrafts.get(key)||{}; d.quarantine_role_id=role.id; securitySetupDrafts.set(key,d); return i.update({content:`✅ تم اختيار رتبة العزل: <@&${role.id}>. اضغط حفظ الحدود لتفعيل الحماية.`,components:i.message.components}); }

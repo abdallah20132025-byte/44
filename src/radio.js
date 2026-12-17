@@ -6,7 +6,11 @@ const {
   ChannelType,
   EmbedBuilder,
   ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
   StringSelectMenuBuilder,
+  RoleSelectMenuBuilder,
+  UserSelectMenuBuilder,
   OverwriteType,
 } = require('discord.js');
 
@@ -33,6 +37,14 @@ const commands = [
     .setDescription('إزالة موجة من جهاز الراديو دون حذف قناتها الصوتية')
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
     .addStringOption(o => o.setName('frequency').setDescription('رقم الموجة المراد إزالتها').setRequired(true).setMaxLength(12)),
+  new SlashCommandBuilder()
+    .setName('radio-panel')
+    .setDescription('نشر لوحة الراديو التفاعلية وتخصيصها')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild)
+    .addStringOption(o => o.setName('title').setDescription('عنوان اللوحة').setRequired(false).setMaxLength(256))
+    .addStringOption(o => o.setName('description').setDescription('وصف اللوحة').setRequired(false).setMaxLength(4000))
+    .addStringOption(o => o.setName('color').setDescription('لون HEX مثل #ff7a00').setRequired(false).setMaxLength(7))
+    .addStringOption(o => o.setName('image').setDescription('رابط صورة اختياري؛ اتركه فارغًا بدون صورة').setRequired(false).setMaxLength(2000)),
 ].map(command => command.toJSON());
 const commandNames = commands.map(command => command.name);
 
@@ -48,6 +60,21 @@ function ensureSchema(db) {
     created_at INTEGER NOT NULL,
     PRIMARY KEY (guild_id, frequency),
     UNIQUE (guild_id, channel_id)
+  );
+  CREATE TABLE IF NOT EXISTS radio_panel_settings (
+    guild_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL DEFAULT 'نظام الراديو',
+    description TEXT NOT NULL DEFAULT 'اختر الإجراء المناسب من الأزرار بالأسفل لإدارة نظام الراديو.',
+    color TEXT NOT NULL DEFAULT '#ff7a00',
+    image_url TEXT,
+    updated_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS radio_blocks (
+    guild_id TEXT NOT NULL,
+    user_id TEXT NOT NULL,
+    created_by TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (guild_id, user_id)
   );`);
 }
 
@@ -110,6 +137,52 @@ function canManage(interaction) {
 
 function reply(interaction, content, extra = {}) {
   return interaction.reply({ content, ephemeral: true, ...extra });
+}
+function panelSettings(db, guildId) {
+  let row = db.prepare('SELECT * FROM radio_panel_settings WHERE guild_id=?').get(guildId);
+  if (!row) {
+    db.prepare('INSERT INTO radio_panel_settings(guild_id,updated_at) VALUES(?,?)').run(guildId, Date.now());
+    row = db.prepare('SELECT * FROM radio_panel_settings WHERE guild_id=?').get(guildId);
+  }
+  return row;
+}
+function panelButtons() {
+  return [
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('radio_create').setLabel('إنشاء راديو').setEmoji('📻').setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId('radio_join').setLabel('دخول راديو').setEmoji('🎶').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('radio_give_role').setLabel('إعطاء رتبة').setEmoji('🤝').setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setCustomId('radio_remove_role').setLabel('إزالة رتبة').setEmoji('🚫').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId('radio_ban').setLabel('حظر').setEmoji('⛔').setStyle(ButtonStyle.Danger),
+    ),
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('radio_unban').setLabel('إزالة حظر').setEmoji('♻️').setStyle(ButtonStyle.Success),
+      new ButtonBuilder().setCustomId('radio_kick').setLabel('طرد').setEmoji('👢').setStyle(ButtonStyle.Danger),
+    ),
+  ];
+}
+function panelEmbed(settings, guild) {
+  const color = /^#[0-9a-f]{6}$/i.test(settings.color) ? settings.color : '#ff7a00';
+  const embed = new EmbedBuilder().setColor(color).setTitle(settings.title).setDescription(settings.description).setFooter({text:`${guild.name} • الراديو`}).setTimestamp();
+  if (settings.image_url) embed.setImage(settings.image_url);
+  return embed;
+}
+function rolePicker(customId, placeholder) {
+  return new ActionRowBuilder().addComponents(new RoleSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder).setMinValues(1).setMaxValues(1));
+}
+function userPicker(customId, placeholder) {
+  return new ActionRowBuilder().addComponents(new UserSelectMenuBuilder().setCustomId(customId).setPlaceholder(placeholder).setMinValues(1).setMaxValues(1));
+}
+function stationPicker(interaction, db) {
+  const stations = listStations(db, interaction.guild.id).filter(station => accessibleTo(station, interaction.member));
+  if (!stations.length) return null;
+  const select = new StringSelectMenuBuilder().setCustomId('radio_station_select').setPlaceholder('اختر ترددًا لضبط جهاز الراديو').setMinValues(1).setMaxValues(1)
+    .addOptions(stations.slice(0, MAX_STATIONS).map(station => ({
+      label: `${station.frequency} — ${station.name}`.slice(0, 100),
+      description: `قناة الصوت: ${interaction.guild.channels.cache.get(station.channel_id)?.name || 'غير متاحة'}`.slice(0, 100),
+      value: station.frequency,
+    })));
+  return { embeds: [new EmbedBuilder().setColor(0x2E86AB).setTitle('📻 جهاز الراديو').setDescription('اختر الموجة التي تريد الانضمام إليها. سيطلب البوت نقلك إلى قناة صوتها إذا كانت صلاحياته تسمح؛ وإلا سيعرض لك القناة لتدخلها بنفسك.')], components: [new ActionRowBuilder().addComponents(select)], ephemeral: true };
 }
 
 async function handleCommand(interaction, db = require('./db').db) {
@@ -176,27 +249,64 @@ async function handleCommand(interaction, db = require('./db').db) {
     return reply(interaction, `✅ أُزيل التردد **${frequency} — ${station.name}** من جهاز الراديو. لم تُحذف القناة الصوتية ${`<#${station.channel_id}>`}؛ يمكنك حذفها يدويًا إن لم تعد بحاجة إليها.`, { allowedMentions: { parse: [] } });
   }
 
+  if (interaction.commandName === 'radio-panel') {
+    if (!canManage(interaction)) return reply(interaction, '❌ يتطلب نشر لوحة الراديو صلاحية Manage Server.');
+    const old = panelSettings(db, guildId);
+    const title = interaction.options.getString('title') ?? old.title;
+    const description = interaction.options.getString('description') ?? old.description;
+    const color = interaction.options.getString('color') ?? old.color;
+    const image = interaction.options.getString('image');
+    if (!/^#[0-9a-f]{6}$/i.test(color)) return reply(interaction, '❌ اللون يجب أن يكون بصيغة HEX مثل `#ff7a00`.');
+    if (image && !/^https?:\/\//i.test(image)) return reply(interaction, '❌ رابط الصورة يجب أن يبدأ بـ `https://` أو `http://`، ويمكن تركه فارغًا.');
+    db.prepare('UPDATE radio_panel_settings SET title=?,description=?,color=?,image_url=?,updated_at=? WHERE guild_id=?').run(title.trim() || 'نظام الراديو', description.trim() || 'اختر الإجراء المناسب من الأزرار بالأسفل لإدارة نظام الراديو.', color, image || null, Date.now(), guildId);
+    await interaction.deferReply({ ephemeral: true });
+    try {
+      await interaction.channel.send({ embeds: [panelEmbed(panelSettings(db, guildId), interaction.guild)], components: panelButtons() });
+      return interaction.editReply(image ? '✅ تم نشر لوحة الراديو مع الصورة المحددة.' : '✅ تم نشر لوحة الراديو بدون صورة.');
+    } catch (error) {
+      return interaction.editReply(`❌ تعذر نشر اللوحة: ${error.message}`);
+    }
+  }
+
   if (interaction.commandName === 'radio') {
-    const stations = listStations(db, guildId).filter(station => accessibleTo(station, interaction.member));
-    if (!stations.length) return reply(interaction, '📻 لا توجد موجات متاحة لك حاليًا. اطلب من إدارة السيرفر إعداد موجة أو منحك رتبة الاستماع.');
-    const select = new StringSelectMenuBuilder()
-      .setCustomId('radio_station_select')
-      .setPlaceholder('اختر ترددًا لضبط جهاز الراديو')
-      .setMinValues(1).setMaxValues(1)
-      .addOptions(stations.slice(0, MAX_STATIONS).map(station => ({
-        label: `${station.frequency} — ${station.name}`.slice(0, 100),
-        description: `قناة الصوت: ${interaction.guild.channels.cache.get(station.channel_id)?.name || 'غير متاحة'}`.slice(0, 100),
-        value: station.frequency,
-      })));
-    const embed = new EmbedBuilder().setColor(0x2E86AB).setTitle('📻 جهاز الراديو').setDescription('اختر الموجة التي تريد الانضمام إليها. سيطلب البوت نقلك إلى قناة صوتها إذا كانت صلاحياته تسمح؛ وإلا سيعرض لك القناة لتدخلها بنفسك.');
-    return interaction.reply({ embeds: [embed], components: [new ActionRowBuilder().addComponents(select)], ephemeral: true });
+    const payload = stationPicker(interaction, db);
+    if (!payload) return reply(interaction, '📻 لا توجد موجات متاحة لك حاليًا. اطلب من إدارة السيرفر إعداد موجة أو منحك رتبة الاستماع.');
+    return interaction.reply(payload);
   }
   return false;
 }
 
 async function handleSelect(interaction, db = require('./db').db) {
-  if (!interaction?.guild || interaction.customId !== 'radio_station_select') return false;
+  if (!interaction?.guild || !String(interaction.customId || '').startsWith('radio_')) return false;
   ensureSchema(db);
+  if (interaction.customId === 'radio_give_role_pick' || interaction.customId === 'radio_remove_role_pick') {
+    if (!canManage(interaction)) return reply(interaction, '❌ هذا الإجراء مخصص لإدارة السيرفر.');
+    const action = interaction.customId === 'radio_give_role_pick' ? 'give' : 'remove';
+    const roleId = interaction.values?.[0];
+    return interaction.reply({ content: action === 'give' ? 'اختر العضو الذي سيحصل على الرتبة.' : 'اختر العضو الذي ستزال منه الرتبة.', components: [userPicker(`radio_role_user:${action}:${roleId}`, 'اختر عضوًا')], ephemeral: true });
+  }
+  if (interaction.customId.startsWith('radio_role_user:')) {
+    if (!canManage(interaction)) return reply(interaction, '❌ هذا الإجراء مخصص لإدارة السيرفر.');
+    const [, action, roleId] = interaction.customId.split(':');
+    const role = interaction.guild.roles.cache.get(roleId);
+    const member = await interaction.guild.members.fetch(interaction.values?.[0]).catch(() => null);
+    const me = interaction.guild.members.me;
+    if (!role || !member || !me?.permissions.has(PermissionFlagsBits.ManageRoles) || role.managed || role.id === interaction.guild.id || role.position >= me.roles.highest.position) return reply(interaction, '❌ لا يستطيع البوت إدارة هذه الرتبة؛ تحقق من Manage Roles وهرمية الرتب.');
+    try { if (action === 'give') await member.roles.add(role, `Radio panel by ${interaction.user.id}`); else await member.roles.remove(role, `Radio panel by ${interaction.user.id}`); return reply(interaction, `✅ ${action === 'give' ? 'تم إعطاء' : 'تمت إزالة'} رتبة **${role.name}** من ${member}.`); }
+    catch (error) { return reply(interaction, `❌ تعذر تعديل الرتبة: ${error.message}`); }
+  }
+  if (interaction.customId.startsWith('radio_moderation:')) {
+    if (!canManage(interaction)) return reply(interaction, '❌ هذا الإجراء مخصص لإدارة السيرفر.');
+    const action = interaction.customId.split(':')[1], userId = interaction.values?.[0];
+    if (action === 'unban') { try { await interaction.guild.members.unban(userId, `Radio panel by ${interaction.user.id}`); return reply(interaction, '✅ تمت إزالة الحظر عن المستخدم.'); } catch { return reply(interaction, '❌ لم أجد حظرًا لهذا المستخدم أو لا أملك Ban Members.'); } }
+    const member = await interaction.guild.members.fetch(userId).catch(() => null), me = interaction.guild.members.me;
+    if (!member || member.id === interaction.guild.ownerId || member.id === me?.id || !me || member.roles.highest.position >= me.roles.highest.position) return reply(interaction, '❌ لا يمكن تنفيذ العملية بسبب العضو أو هرمية الرتب.');
+    try {
+      if (action === 'ban') { if (!me.permissions.has(PermissionFlagsBits.BanMembers) || !member.bannable) return reply(interaction, '❌ يحتاج البوت صلاحية Ban Members ولا يمكنه حظر هذا العضو.'); await member.ban({ reason: `Radio panel by ${interaction.user.id}` }); db.prepare('INSERT OR REPLACE INTO radio_blocks(guild_id,user_id,created_by,created_at) VALUES(?,?,?,?)').run(interaction.guild.id, member.id, interaction.user.id, Date.now()); return reply(interaction, '✅ تم حظر العضو.'); }
+      if (!me.permissions.has(PermissionFlagsBits.KickMembers) || !member.kickable) return reply(interaction, '❌ يحتاج البوت صلاحية Kick Members ولا يمكنه طرد هذا العضو.'); await member.kick(`Radio panel by ${interaction.user.id}`); return reply(interaction, '✅ تم طرد العضو.');
+    } catch (error) { return reply(interaction, `❌ تعذر تنفيذ العملية: ${error.message}`); }
+  }
+  if (interaction.customId !== 'radio_station_select') return false;
   let frequency;
   try { frequency = normalizeFrequency(interaction.values?.[0]); }
   catch { return reply(interaction, '❌ التردد المحدد غير صالح. افتح `/radio` وحاول مجددًا.'); }
@@ -221,6 +331,22 @@ async function handleSelect(interaction, db = require('./db').db) {
   }
 }
 
+async function handleButton(interaction, db = require('./db').db) {
+  if (!interaction?.guild || !String(interaction.customId || '').startsWith('radio_')) return false;
+  ensureSchema(db);
+  if (interaction.customId === 'radio_join') {
+    const payload = stationPicker(interaction, db);
+    return payload ? interaction.reply(payload) : reply(interaction, '📻 لا توجد موجات متاحة لك حاليًا.');
+  }
+  if (interaction.customId === 'radio_create') return reply(interaction, '📻 لإنشاء موجة، استخدم الأمر `/radio-station-add` وحدد التردد والاسم والرتب الاختيارية.');
+  if (!canManage(interaction)) return reply(interaction, '❌ هذا الإجراء مخصص لإدارة السيرفر.');
+  if (interaction.customId === 'radio_give_role') return interaction.reply({ content: 'اختر الرتبة التي ستمنح للأعضاء.', components: [rolePicker('radio_give_role_pick', 'اختر رتبة لمنحها')], ephemeral: true });
+  if (interaction.customId === 'radio_remove_role') return interaction.reply({ content: 'اختر الرتبة التي ستزال من العضو.', components: [rolePicker('radio_remove_role_pick', 'اختر رتبة لإزالتها')], ephemeral: true });
+  const action = { radio_ban: 'ban', radio_unban: 'unban', radio_kick: 'kick' }[interaction.customId];
+  if (action) return interaction.reply({ content: action === 'ban' ? 'اختر عضوًا لحظره.' : action === 'unban' ? 'اختر مستخدمًا لإزالة حظره.' : 'اختر عضوًا لطرده.', components: [userPicker(`radio_moderation:${action}`, 'اختر مستخدمًا')], ephemeral: true });
+  return false;
+}
+
 module.exports = {
   MAX_STATIONS,
   commands,
@@ -233,4 +359,7 @@ module.exports = {
   safeChannelName,
   handleCommand,
   handleSelect,
+  handleButton,
+  panelButtons,
+  panelEmbed,
 };
