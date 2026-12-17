@@ -40,7 +40,7 @@ const ticketLocks = new Map();
 const securitySetupDrafts = new Map();
 const DEFAULT_DESCRIPTION = 'أهلاً بك في الدعم الفني\n\nفريقنا جاهز لخدمتك على مدار الساعة! اختر ما تحتاجه من الخيارات الموضحة بالأسفل:\n\n🛠️ الدعم الفني: حل كافة المشاكل البرمجية والتقنية.\n⚖️ إدارة: للإبلاغ عن إساءة استخدام للسلطة من الإداريين.\n🚫 بلاغ: للإبلاغ عن الأعضاء المزعجين أو المخالفين للقوانين.\n🛡️ احتيال: للتبليغ عن المحتالين لضمان سلامة الجميع.\n🏆 جوائز: لاستلام مكافآت الفوز في الفعاليات والمسابقات.\n💬 سؤال: للاستفسار عن أي شيء يخص السيرفر.\n\nنتمنى لك تجربة ممتعة! 🚀';
 const commands = [
-  new SlashCommandBuilder().setName('help').setDescription('عرض دليل أوامر البوت واستخداماتها'),
+  new SlashCommandBuilder().setName('help').setDescription('عرض دليل أوامر البوت واستخداماتها').addStringOption(o=>o.setName('category').setDescription('اختر قسمًا محددًا بدل عرض كل الأقسام').setRequired(false).addChoices({name:'كل الأنظمة',value:'all'},{name:'التذاكر والدعم',value:'tickets'},{name:'الحماية والإدارة',value:'security'},{name:'المجتمع والترحيب',value:'community'},{name:'الأذكار والقوانين',value:'content'},{name:'الصوت والراديو',value:'voice'},{name:'الأدوات والتكاملات',value:'tools'})),
   new SlashCommandBuilder().setName('ping').setDescription('فحص استجابة البوت وزمن اتصال Discord'),
   new SlashCommandBuilder().setName('ticket-setup').setDescription('إعداد نظام التذاكر: الفئات، فريق الدعم، السجلات ولوحة فتح التذكرة').setDefaultMemberPermissions(PermissionFlagsBits.Administrator),
   new SlashCommandBuilder().setName('ticket-panel').setDescription('نشر لوحة فتح التذاكر في القناة الحالية').setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
@@ -219,6 +219,22 @@ client.on('webhookUpdate',channel=>{
   }).catch(e=>console.error('webhook audit queue failed',e.message));
 });
 async function registerCommands(){ const rest=new REST({version:'10'}).setToken(process.env.DISCORD_TOKEN); if(process.env.GUILD_ID) await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID,process.env.GUILD_ID),{body:commands}); else await rest.put(Routes.applicationCommands(process.env.CLIENT_ID),{body:commands}); }
+const BOT_NAME=String(process.env.BOT_NAME||'DarkBot').trim().slice(0,80)||'DarkBot';
+const BOT_TAGLINE=String(process.env.BOT_TAGLINE||'نظام متكامل لإدارة سيرفرك باحتراف').trim().slice(0,180);
+const SUPPORT_URL=String(process.env.SUPPORT_URL||'').trim();
+const BOT_COLOR=/^#[0-9a-f]{6}$/i.test(process.env.BOT_COLOR||'')?process.env.BOT_COLOR:'#5865F2';
+const HELP_CATEGORIES={tickets:{label:'🎫 التذاكر والدعم',test:name=>/^ticket-|^role-/.test(name)||name==='ticket-assistant'||name==='ticket-ai-suggest'},security:{label:'🛡️ الحماية والإدارة',test:name=>/^security-|^backup-|^mod$|^automod-|^logs-|^server-info$/.test(name)},community:{label:'👋 المجتمع والترحيب',test:name=>/^welcome-|^tempvoice-|^xp-|^rank$|^leaderboard$|^giveaway-|^suggest|^reaction-role/.test(name)},content:{label:'📿 الأذكار والقوانين',test:name=>/^adhkar-|^rules-/.test(name)},voice:{label:'📻 الصوت والراديو',test:name=>/^voice-|^radio-?|^radio$/.test(name)},tools:{label:'🔧 الأدوات والتكاملات',test:name=>/^integration-|^bot-settings$|^automation-/.test(name)||['help','ping','ticket-stats'].includes(name)}};
+function commandCategory(name){ for(const [key,meta] of Object.entries(HELP_CATEGORIES)) if(meta.test(name)) return key; return 'tools'; }
+function helpEmbeds(category='all'){
+  const selected=category==='all'?Object.keys(HELP_CATEGORIES):[HELP_CATEGORIES[category]?category:'tools'];
+  const embeds=[];
+  for(const key of selected){
+    const meta=HELP_CATEGORIES[key], entries=commands.filter(c=>c.name!=='help'&&commandCategory(c.name)===key).map(c=>({name:`/${c.name}`,value:c.description||'—'}));
+    if(!entries.length) continue;
+    for(let n=0;n<entries.length;n+=25) embeds.push(new EmbedBuilder().setColor(BOT_COLOR).setTitle(`${BOT_NAME} • ${meta.label}`).setDescription(BOT_TAGLINE).addFields(entries.slice(n,n+25)).setFooter({text:SUPPORT_URL?`الدعم: ${SUPPORT_URL}`:'استخدم /help category لاختيار قسم محدد'}));
+  }
+  return embeds.length?embeds:[new EmbedBuilder().setColor('#5865F2').setTitle(`${BOT_NAME} • دليل الأوامر`).setDescription('لا توجد أوامر متاحة في هذا القسم حاليًا.')];
+}
 function isStaff(member, settings){ return !!member && (member.permissions.has(PermissionFlagsBits.ManageChannels) || (settings?.support_role_id && member.roles.cache.has(settings.support_role_id)) || OWNER_IDS.includes(member.id)); }
 function requireAdmin(i){ return i.inGuild() && (!!i.memberPermissions?.has(PermissionFlagsBits.Administrator) || OWNER_IDS.includes(i.user.id)); }
 function hasBotPermissions(guild){ const me=guild.members.me; return !!me && me.permissions.has([PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.EmbedLinks,PermissionFlagsBits.AttachFiles,PermissionFlagsBits.ManageChannels,PermissionFlagsBits.ManageMessages,PermissionFlagsBits.ReadMessageHistory]); }
