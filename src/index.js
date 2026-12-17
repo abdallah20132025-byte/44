@@ -78,7 +78,7 @@ function updateBotPresence(){
   const guilds=client.guilds.cache;
   const members=[...guilds.values()].reduce((total,guild)=>total+Number(guild.memberCount||guild.members.cache.size||0),0);
   const channels=[...guilds.values()].reduce((total,guild)=>total+guild.channels.cache.size,0);
-  const template=process.env.BOT_STREAM_STATUS||'على {guilds} سيرفر | {members} عضو | {channels} قناة';
+  const template=process.env.BOT_STREAM_STATUS||'Serving {guilds} servers | {members} members | {channels} channels';
   const name=template.replaceAll('{guilds}',formatPresenceNumber(guilds.size)).replaceAll('{members}',formatPresenceNumber(members)).replaceAll('{channels}',formatPresenceNumber(channels)).slice(0,128);
   const url=process.env.BOT_STREAM_URL||'https://www.twitch.tv/discord';
   client.user.setPresence({status:'online',activities:[{name,type:ActivityType.Streaming,url}]});
