@@ -8,10 +8,39 @@ const safeName = value => String(value || 'user').replace(/[^a-zA-Z0-9_-]/g, '_'
 const recordingsDir = () => process.env.RECORDINGS_DIR || path.join(process.cwd(), 'data', 'recordings');
 
 function connect(guild, channel) {
+  const previousItem = active.get(guild.id);
+  if (previousItem?.reconnectTimer) clearTimeout(previousItem.reconnectTimer);
+  if (previousItem) previousItem.persistent = false;
+  const previous = getVoiceConnection(guild.id);
+  if (previous) previous.destroy();
   const connection = joinVoiceChannel({ channelId: channel.id, guildId: guild.id, adapterCreator: guild.voiceAdapterCreator, selfDeaf: false, selfMute: true });
-  active.set(guild.id, { connection, recordings: new Map(), recordingStarted: false, startedAt: null, notice: null, textChannel: null, timer: null });
+  const persistent = Boolean(db.getVoiceStay(guild.id)?.channel_id === channel.id);
+  const item = { connection, channelId: channel.id, persistent, recordings: new Map(), recordingStarted: false, startedAt: null, notice: null, textChannel: null, timer: null, reconnectTimer: null };
+  active.set(guild.id, item);
   connection.on('error', error => console.error('[voice]', guild.id, error.message));
+  connection.on('stateChange', (_oldState, newState) => {
+    if (item.persistent && newState.status === VoiceConnectionStatus.Disconnected) scheduleReconnect(guild);
+  });
   return connection;
+}
+function scheduleReconnect(guild) {
+  const item = active.get(guild.id);
+  if (!item?.persistent || item.reconnectTimer) return;
+  item.reconnectTimer = setTimeout(() => {
+    item.reconnectTimer = null;
+    const channel = guild.channels.cache.get(item.channelId);
+    if (channel?.isVoiceBased() && db.getVoiceStay(guild.id)?.channel_id === channel.id) connect(guild, channel);
+  }, 5000);
+  item.reconnectTimer.unref?.();
+}
+function reconnectPersistent(guild) {
+  const stay = db.getVoiceStay(guild.id);
+  const channel = stay && guild.channels.cache.get(stay.channel_id);
+  if (!channel?.isVoiceBased()) return false;
+  const current = guild.members.me?.voice?.channelId;
+  if (current === channel.id && getVoiceConnection(guild.id)) return true;
+  connect(guild, channel);
+  return true;
 }
 function status(guild) {
   const connection = getVoiceConnection(guild.id);
@@ -59,7 +88,7 @@ async function stopIfEmpty(guild) {
   const channel = guild.members.me?.voice?.channel;
   if (channel && channel.members.filter(m => !m.user.bot).size === 0) await stopRecording(guild);
 }
-function disconnect(guild) { stopRecording(guild).catch(() => {}); getVoiceConnection(guild.id)?.destroy(); active.delete(guild.id); }
+function disconnect(guild) { const item=active.get(guild.id); if(item?.reconnectTimer) clearTimeout(item.reconnectTimer); stopRecording(guild).catch(() => {}); getVoiceConnection(guild.id)?.destroy(); active.delete(guild.id); }
 function cleanupRecordings(retentionDays = Number(process.env.RECORDINGS_RETENTION_DAYS || 30)) {
   const days = Math.max(1, Math.min(3650, Number(retentionDays) || 30));
   const cutoff = Date.now() - days * 24 * 60 * 60 * 1000;
@@ -75,4 +104,4 @@ function cleanupRecordings(retentionDays = Number(process.env.RECORDINGS_RETENTI
   }
   return { scanned, deleted, retentionDays: days };
 }
-module.exports = { connect, status, startRecording, stopRecording, stopIfEmpty, disconnect, subscribeMember, cleanupRecordings, active };
+module.exports = { connect, reconnectPersistent, status, startRecording, stopRecording, stopIfEmpty, disconnect, subscribeMember, cleanupRecordings, active };

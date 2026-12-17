@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS tickets (
 );
 CREATE TABLE IF NOT EXISTS voice_consents (guild_id TEXT NOT NULL, user_id TEXT NOT NULL, consented_at INTEGER NOT NULL, PRIMARY KEY(guild_id, user_id));
 CREATE TABLE IF NOT EXISTS voice_sessions (guild_id TEXT PRIMARY KEY, text_channel_id TEXT NOT NULL, notice_message_id TEXT NOT NULL, started_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS voice_stays (guild_id TEXT PRIMARY KEY, channel_id TEXT NOT NULL, updated_at INTEGER NOT NULL);
 `);
 
 
@@ -117,4 +118,8 @@ function hasVoiceConsent(guildId, userId) { return Boolean(db.prepare('SELECT 1 
 function startVoiceSession(guildId, textChannelId, noticeMessageId) { db.prepare('INSERT INTO voice_sessions (guild_id,text_channel_id,notice_message_id,started_at) VALUES (?,?,?,?) ON CONFLICT(guild_id) DO UPDATE SET text_channel_id=excluded.text_channel_id,notice_message_id=excluded.notice_message_id,started_at=excluded.started_at').run(guildId,textChannelId,noticeMessageId,now()); }
 function getVoiceSession(guildId) { return db.prepare('SELECT * FROM voice_sessions WHERE guild_id=?').get(guildId); }
 function stopVoiceSession(guildId) { db.prepare('DELETE FROM voice_sessions WHERE guild_id=?').run(guildId); }
-module.exports = { db, getSettings, ensureSettings, updateSettings, getCategories, upsertCategory, getRoleButtons, findRoleButtonByRole, upsertRoleButton, findOpenTickets, createTicket, getTicket, setTicket, claimTicket, closeTicket, deleteTicket, stats, setVoiceConsent, hasVoiceConsent, startVoiceSession, getVoiceSession, stopVoiceSession };
+function setVoiceStay(guildId, channelId) { db.prepare('INSERT INTO voice_stays(guild_id,channel_id,updated_at) VALUES(?,?,?) ON CONFLICT(guild_id) DO UPDATE SET channel_id=excluded.channel_id,updated_at=excluded.updated_at').run(guildId,channelId,now()); }
+function getVoiceStay(guildId) { return db.prepare('SELECT * FROM voice_stays WHERE guild_id=?').get(guildId); }
+function getVoiceStays() { return db.prepare('SELECT * FROM voice_stays').all(); }
+function clearVoiceStay(guildId) { db.prepare('DELETE FROM voice_stays WHERE guild_id=?').run(guildId); }
+module.exports = { db, getSettings, ensureSettings, updateSettings, getCategories, upsertCategory, getRoleButtons, findRoleButtonByRole, upsertRoleButton, findOpenTickets, createTicket, getTicket, setTicket, claimTicket, closeTicket, deleteTicket, stats, setVoiceConsent, hasVoiceConsent, startVoiceSession, getVoiceSession, stopVoiceSession, setVoiceStay, getVoiceStay, getVoiceStays, clearVoiceStay };
