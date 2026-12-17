@@ -6,7 +6,7 @@ const DEFAULTS = Object.freeze({
   log_channel_id: null,
   rules_channel_id: null,
   auto_role_id: null,
-  card_enabled: 1,
+  card_enabled: 0,
   dm_enabled: 0,
   include_bots: 0,
   card_theme: 'nebula',
@@ -19,14 +19,18 @@ const DEFAULTS = Object.freeze({
 const ALLOWED_FIELDS = new Set(Object.keys(DEFAULTS).filter(key => key !== 'updated_at'));
 
 function ensureWelcomeSchema(db) {
-  db.exec(`CREATE TABLE IF NOT EXISTS welcome_settings (
+  db.exec(`CREATE TABLE IF NOT EXISTS welcome_schema_meta (
+    key TEXT PRIMARY KEY,
+    value TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS welcome_settings (
     guild_id TEXT PRIMARY KEY,
     enabled INTEGER NOT NULL DEFAULT 0,
     channel_id TEXT,
     log_channel_id TEXT,
     rules_channel_id TEXT,
     auto_role_id TEXT,
-    card_enabled INTEGER NOT NULL DEFAULT 1,
+    card_enabled INTEGER NOT NULL DEFAULT 0,
     dm_enabled INTEGER NOT NULL DEFAULT 0,
     include_bots INTEGER NOT NULL DEFAULT 0,
     card_theme TEXT NOT NULL DEFAULT 'nebula',
@@ -60,6 +64,9 @@ function ensureWelcomeSchema(db) {
   if(!columns.includes('card_theme'))db.exec("ALTER TABLE welcome_settings ADD COLUMN card_theme TEXT NOT NULL DEFAULT 'nebula'");
   if(!columns.includes('card_color'))db.exec("ALTER TABLE welcome_settings ADD COLUMN card_color TEXT NOT NULL DEFAULT '#7c5ce7'");
   if(!columns.includes('card_title'))db.exec("ALTER TABLE welcome_settings ADD COLUMN card_title TEXT NOT NULL DEFAULT '{username} نوّر السيرفر'");
+  // Images are opt-in: migrate legacy rows once, then respect later admin choices.
+  const migration=db.prepare("INSERT OR IGNORE INTO welcome_schema_meta(key,value) VALUES('images_opt_in','1')").run();
+  if(migration.changes===1) db.exec('UPDATE welcome_settings SET card_enabled=0 WHERE card_enabled=1');
 }
 
 function ensureSettings(db, guildId) {

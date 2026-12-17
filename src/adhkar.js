@@ -122,6 +122,17 @@ function getItem(db, kind, offset = 0) {
   if (!rows.length) return null;
   return rows[Math.abs(Number(offset) || 0) % rows.length];
 }
+function catalogStats(db) {
+  return db.prepare('SELECT kind, COUNT(*) AS count FROM adhkar_items WHERE enabled=1 GROUP BY kind ORDER BY kind').all();
+}
+function searchItems(db, query, kind = null, limit = 8) {
+  const text = String(query || '').trim();
+  if (!text) return [];
+  const like = `%${text.replace(/[\\%_]/g, '\\$&')}%`;
+  const max = Math.max(1, Math.min(20, Number(limit) || 8));
+  if (kind && TYPES[kind]) return db.prepare("SELECT * FROM adhkar_items WHERE enabled=1 AND kind IN (?, 'general') AND text LIKE ? ESCAPE '\\' ORDER BY position,id LIMIT ?").all(kind, like, max);
+  return db.prepare("SELECT * FROM adhkar_items WHERE enabled=1 AND text LIKE ? ESCAPE '\\' ORDER BY position,id LIMIT ?").all(like, max);
+}
 function record(db, guildId, userId, kind, itemId, eventType) {
   db.prepare('INSERT INTO adhkar_events(guild_id,user_id,kind,item_id,event_type,created_at) VALUES (?,?,?,?,?,?)').run(guildId, userId || null, kind, itemId || null, eventType, now());
 }
@@ -138,7 +149,7 @@ function upsertSubscription(db, guildId, userId, values = {}) {
 }
 
 function panelEmbed(s, guild) {
-  return new EmbedBuilder().setColor('#2E8B75').setTitle('📿 نظام الأذكار').setDescription('اجعل لسانك رطبًا بذكر الله\n\nاختر نوع الذكر من الأزرار بالأسفل، ويمكنك تفعيل التذكيرات الخاصة بك.\n\n**المحتوى:** أذكار الصباح والمساء والنوم وأذكار متنوعة\n**المصدر:** يُعرض مصدر مختصر مع كل ذكر').addFields({name:'الحالة',value:s.enabled?'🟢 التذكيرات مفعّلة':'⚪ التذكيرات متوقفة',inline:true},{name:'المنطقة الزمنية',value:s.timezone||'Asia/Riyadh',inline:true}).setFooter({text:`${guild.name} • نظام أذكار احترافي`}).setTimestamp();
+  return new EmbedBuilder().setColor('#2E8B75').setTitle('📿 نظام الأذكار').setDescription('اجعل لسانك رطبًا بذكر الله\n\nاختر نوع الذكر من الأزرار بالأسفل، ويمكنك تفعيل التذكيرات الخاصة بك.\n\n**المحتوى:** أذكار الصباح والمساء والنوم وأذكار متنوعة\n**المصدر:** يُعرض مصدر مختصر مع كل ذكر، ولا تُرسل صور أو مرفقات تلقائيًا.').addFields({name:'الحالة',value:s.enabled?'🟢 التذكيرات مفعّلة':'⚪ التذكيرات متوقفة',inline:true},{name:'المنطقة الزمنية',value:s.timezone||'Asia/Riyadh',inline:true}).setFooter({text:`${guild.name} • نظام أذكار احترافي`}).setTimestamp();
 }
 function panelRows() {
   return [new ActionRowBuilder().addComponents(
@@ -165,6 +176,7 @@ function commands() {
     new SlashCommandBuilder().setName('adhkar-config').setDescription('عرض أو ضبط أوقات الأذكار والمنطقة الزمنية للسيرفر').setDefaultMemberPermissions(32).addStringOption(o=>o.setName('timezone').setDescription('المنطقة الزمنية IANA مثل Asia/Riyadh').setRequired(false)).addStringOption(o=>o.setName('morning').setDescription('وقت الصباح HH:MM').setRequired(false)).addStringOption(o=>o.setName('evening').setDescription('وقت المساء HH:MM').setRequired(false)).addStringOption(o=>o.setName('sleep').setDescription('وقت النوم HH:MM').setRequired(false)),
     new SlashCommandBuilder().setName('adhkar-now').setDescription('عرض ذكر الآن حسب النوع الذي تختاره').addStringOption(o=>o.setName('type').setDescription('نوع الذكر').setRequired(false).addChoices({name:'الصباح',value:'morning'},{name:'المساء',value:'evening'},{name:'النوم',value:'sleep'},{name:'متنوع',value:'general'})),
     new SlashCommandBuilder().setName('adhkar-subscribe').setDescription('تشغيل أو إيقاف تذكيرات الأذكار الخاصة وضبط أوقاتها').addBooleanOption(o=>o.setName('enabled').setDescription('تفعيل التذكيرات').setRequired(true)).addStringOption(o=>o.setName('morning').setDescription('وقت الصباح HH:MM، حسب منطقة السيرفر').setRequired(false)).addStringOption(o=>o.setName('evening').setDescription('وقت المساء HH:MM، حسب منطقة السيرفر').setRequired(false)).addStringOption(o=>o.setName('sleep').setDescription('وقت النوم HH:MM، حسب منطقة السيرفر').setRequired(false)),
+    new SlashCommandBuilder().setName('adhkar-search').setDescription('البحث في كتالوج الأذكار').addStringOption(o=>o.setName('query').setDescription('كلمة أو عبارة للبحث').setRequired(true).setMaxLength(80)).addStringOption(o=>o.setName('type').setDescription('تقييد البحث حسب النوع').setRequired(false).addChoices({name:'الصباح',value:'morning'},{name:'المساء',value:'evening'},{name:'النوم',value:'sleep'},{name:'متنوع',value:'general'})),
     new SlashCommandBuilder().setName('adhkar-stats').setDescription('عرض إحصاءات استخدام الأذكار والاشتراكات النشطة').setDefaultMemberPermissions(32),
   ].map(c=>c.toJSON());
 }
@@ -183,6 +195,11 @@ async function handleCommand(i) {
   if (i.commandName === 'adhkar-panel') { const s=updateSettings(database,i.guild.id,{channel_id:i.channel.id,enabled:1}); const msg=await i.channel.send({embeds:[panelEmbed(s,i.guild)],components:panelRows()}); updateSettings(database,i.guild.id,{panel_channel_id:i.channel.id,panel_message_id:msg.id}); return i.reply({content:`✅ تم إرسال لوحة الأذكار: ${msg}`,ephemeral:true}); }
   if (i.commandName === 'adhkar-config') { const values={}; for (const [key,opt] of [['timezone','timezone'],['morning','morning_time'],['evening','evening_time'],['sleep','sleep_time']]) { const v=i.options.getString(key); if(v){ if(key==='timezone'&&!validTimezone(v)) return i.reply({content:'❌ المنطقة الزمنية غير صالحة. استخدم اسم IANA مثل Asia/Riyadh أو Europe/London.',ephemeral:true}); if(key!=='timezone'&&!validTime(v)) return i.reply({content:`❌ وقت ${key} يجب أن يكون بصيغة HH:MM.`,ephemeral:true}); values[opt]=v; }} const s=updateSettings(database,i.guild.id,values); return i.reply({content:`📿 **إعدادات الأذكار**\nالحالة: ${s.enabled?'مفعلة':'متوقفة'}\nالقناة: ${s.channel_id ? '<#'+s.channel_id+'>' : 'غير محددة'}\nالمنطقة: ${s.timezone}\nالصباح: ${s.morning_time}\nالمساء: ${s.evening_time}\nالنوم: ${s.sleep_time}\n\nلتغييرها: /adhkar-config timezone:Asia/Riyadh morning:06:00 evening:17:30 sleep:22:30`,ephemeral:true}); }
   if (i.commandName === 'adhkar-now') return sendItem(i, i.options.getString('type') || 'general');
+  if (i.commandName === 'adhkar-search') {
+    const rows = searchItems(database, i.options.getString('query'), i.options.getString('type'));
+    if (!rows.length) return i.reply({content:'🔎 لم أعثر على ذكر مطابق. جرّب كلمة أقصر أو ابحث في نوع آخر.',ephemeral:true});
+    return i.reply({content:rows.map((item,n)=>`${n+1}. **${TYPES[item.kind]?.label||'ذكر'}**\n${item.text}\n_المصدر: ${item.source} — التكرار: ${item.count}_`).join('\n\n').slice(0,3900),ephemeral:true});
+  }
   if (i.commandName === 'adhkar-subscribe') { const enabled=i.options.getBoolean('enabled'), server=settings(database,i.guild.id), values={enabled:enabled?1:0}; for(const [option,key] of [['morning','morning_time'],['evening','evening_time'],['sleep','sleep_time']]){const value=i.options.getString(option);if(value){if(!validTime(value))return i.reply({content:`❌ وقت ${option} يجب أن يكون بصيغة HH:MM.`,ephemeral:true});values[key]=value;}} if(enabled){const existing=subscription(database,i.guild.id,i.user.id);for(const [key,serverKey] of [['morning_time','morning_time'],['evening_time','evening_time'],['sleep_time','sleep_time']])if(!existing?.[key]&&!values[key])values[key]=server[serverKey];} upsertSubscription(database,i.guild.id,i.user.id,values); return i.reply({content:enabled?'🔔 تم تفعيل تذكيرات الأذكار لك. ستصلك في الخاص حسب الأوقات المحفوظة.':'🔕 تم إيقاف التذكيرات لك.',ephemeral:true}); }
   if (i.commandName === 'adhkar-stats') { const s=database.prepare('SELECT COUNT(*) AS total, COUNT(DISTINCT user_id) AS users FROM adhkar_events WHERE guild_id=?').get(i.guild.id); const subs=database.prepare('SELECT COUNT(*) AS n FROM adhkar_subscriptions WHERE guild_id=? AND enabled=1').get(i.guild.id); return i.reply({content:`📊 **إحصائيات الأذكار**\nالمشاهدات: **${s.total||0}**\nالمستفيدون: **${s.users||0}**\nالتذكيرات المفعلة: **${subs.n||0}**`,ephemeral:true}); }
 }
@@ -208,4 +225,4 @@ async function schedulerTick(client, database) {
     }
   }
 }
-module.exports={ensureSchema,commands,handleCommand,handleButton,schedulerTick,settings,panelEmbed,panelRows,validTime,validTimezone};
+module.exports={ensureSchema,commands,handleCommand,handleButton,schedulerTick,settings,panelEmbed,panelRows,validTime,validTimezone,catalogStats,searchItems};

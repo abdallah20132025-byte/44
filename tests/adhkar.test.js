@@ -8,8 +8,11 @@ test('adhkar schema is idempotent and seeds verified categories', () => {
   adhkar.ensureSchema(db);
   adhkar.ensureSchema(db);
   const count = db.prepare('SELECT COUNT(*) AS n FROM adhkar_items').get().n;
-  assert.ok(count >= 13);
+  assert.ok(count >= 600);
   assert.deepEqual(db.prepare('SELECT DISTINCT kind FROM adhkar_items ORDER BY kind').all().map(x => x.kind), ['evening', 'general', 'morning', 'sleep']);
+  assert.ok(db.prepare("SELECT COUNT(*) AS n FROM adhkar_items WHERE kind='evening'").get().n >= 50);
+  assert.ok(adhkar.catalogStats(db).every(row => row.count > 0));
+  assert.ok(adhkar.searchItems(db, 'الله').length > 0);
 });
 
 test('adhkar commands are unique and expose user/admin flows', () => {
