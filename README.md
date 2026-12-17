@@ -138,11 +138,14 @@ TICKET_AI_API_KEY=
 
 ## ربط DarkBot Admin عبر Manus
 
-يوجد الآن محول API خارجي اختياري في `src/dashboard-api.js`. لا يعمل إلا عند ضبط `BOT_API_PORT` و`BOT_API_SECRET`، ويعرض فقط السيرفرات الموجودة في ذاكرة البوت وإحصائياتها وإعدادات AutoMod وXP وWelcome وميزات المجتمع، مع تحديثات محددة الحقول. كل طلب يحتاج ترويسة `x-dashboard-api-secret` مطابقة، ولا يُقبل معرف سيرفر غير موجود في البوت.
+يوجد الآن محول API خارجي اختياري في `src/dashboard-api.js`. لا يعمل إلا عند ضبط `BOT_API_PORT` و`BOT_API_SECRET`، ويستمع افتراضيًا على localhost فقط، ويعرض إحصائيات وإعدادات السيرفرات الموجودة في ذاكرة البوت مع تحديثات محددة الحقول. كل طلب يحتاج ترويسة `x-dashboard-api-secret` مطابقة، ولا يُقبل معرف سيرفر غير موجود في البوت أو خارج `BOT_API_ALLOWED_GUILDS` إن تم ضبطها. عند ربط لوحة خارجية استخدم خادمًا وسيطًا موثوقًا يحتفظ بالسر ولا ترسله إلى المتصفح، وفعّل HTTPS/شبكة خاصة قبل تغيير `BOT_API_HOST` إلى عنوان عام.
 
 ```env
 BOT_API_PORT=8788
 BOT_API_SECRET=ضع_رمزًا_طويلًا_ومختلفًا_عن_DASHBOARD_TOKEN
+BOT_API_ORIGIN=https://لوحة-الإدارة.example.com
+BOT_API_HOST=127.0.0.1
+BOT_API_ALLOWED_GUILDS=معرف_السيرفر_1,معرف_السيرفر_2
 ```
 
-ضع عنوان الخدمة العام في `BOT_API_URL` داخل موقع Manus، واستخدم HTTPS أو شبكة خاصة/Reverse Proxy قبل تعريض API للإنترنت. لا تضع `DISCORD_TOKEN` أو `BOT_API_SECRET` في Git أو المتصفح. تسجيل دخول مالك اللوحة يتم من موقع Manus عبر Discord OAuth2، بينما صلاحيات إدارة كل سيرفر تُفحص من قائمة Discord التي يملكها المستخدم.
+ضع عنوان الخدمة العام في `BOT_API_URL` داخل موقع Manus، واستخدم HTTPS أو شبكة خاصة/Reverse Proxy قبل تعريض API للإنترنت. لا تضع `DISCORD_TOKEN` أو `BOT_API_SECRET` في Git أو المتصفح. يجب أن يحتفظ الخادم الوسيط في Manus بالسر، وينفذ Discord OAuth2 وفحص عضوية المستخدم وصلاحية Manage Guild قبل تمرير الطلب إلى API؛ أما البوت فيفرض السر وقائمة `BOT_API_ALLOWED_GUILDS` فقط.

@@ -3,7 +3,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   SlashCommandBuilder, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle,
-  PermissionFlagsBits, ChannelType
+  PermissionFlagsBits, ChannelType, Events
 } = require('discord.js');
 
 const XP_COOLDOWN = 60_000;
@@ -178,7 +178,7 @@ function attach(client) {
   });
   client.on('guildMemberAdd',member=>{const s=settings(client.db,member.guild.id);if(s.autorole_id){const role=member.guild.roles.cache.get(s.autorole_id);if(role&&role.position<member.guild.members.me?.roles.highest.position)member.roles.add(role,'Auto-role').catch(()=>{});}});
   client.on('guildMemberRemove',member=>{const s=settings(client.db,member.guild.id),ch=s.goodbye_channel_id&&member.guild.channels.cache.get(s.goodbye_channel_id);ch?.send(`👋 غادر السيرفر **${member.user?.tag||member.id}**.`).catch(()=>{});});
-  client.on('ready',()=>{scheduleGiveaways(client);setInterval(()=>scheduleGiveaways(client),60_000).unref();});
+  client.once(Events.ClientReady,()=>{scheduleGiveaways(client);setInterval(()=>scheduleGiveaways(client),60_000).unref();});
 }
 function startDashboard(client) {
   const port=Number(process.env.DASHBOARD_PORT||0);if(!port)return null;
