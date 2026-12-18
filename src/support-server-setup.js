@@ -214,7 +214,15 @@ async function execute(guild, actor, currentChannelId) {
   const failures = [];
   let deletedChannels = 0; let deletedRoles = 0; let createdCategories = 0; let createdChannels = 0; let createdRoles = 0;
   const createdRolesByKey = new Map();
+  const reusedRoleKeys = new Set();
+  const deletableRoleIds = new Set(data.deletableRoles.map(role => role.id));
   for (const [name, key] of roleDefinitions.slice().reverse()) {
+    const protectedExisting = [...(guild.roles?.cache?.values?.() || [])].find(role => role.name === name && role.id !== guild.id && !role.managed && !deletableRoleIds.has(role.id));
+    if (protectedExisting) {
+      createdRolesByKey.set(key, protectedExisting);
+      reusedRoleKeys.add(key);
+      continue;
+    }
     try { const role = await withRateLimitRetry(() => guild.roles.create({ name, color: roleColors[key] || '#95A5A6', permissions: rolePermissions(key), reason: `Support server rebuild by ${actor.id}` })); createdRoles++; createdRolesByKey.set(key, role); }
     catch (error) { failures.push(`رتبة ${name}: ${error.message}`); }
   }
@@ -233,6 +241,7 @@ async function execute(guild, actor, currentChannelId) {
       const [name, key] = roleDefinitions[index];
       const role = createdRolesByKey.get(key);
       if (!role) continue;
+      if (reusedRoleKeys.has(key)) continue;
       try {
         // Discord position 0 is @everyone; the first definition must be highest.
         const targetPosition = roleDefinitions.length - index;
