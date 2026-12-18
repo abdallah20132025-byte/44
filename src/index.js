@@ -243,7 +243,18 @@ client.on('webhookUpdate',channel=>{
     await securityLog(channel.guild,settings,allowed?'نشاط Webhook مسموح':'مراقبة Webhook',`العملية: ${entry.action}\nالمنفذ: <@${actor.id}>\nالقناة: <#${channel.id}>\nWebhook ID: ${entry.target?.id||'غير متاح'}\nلم تُحذف الـWebhook آليًا.`);
   }).catch(e=>console.error('webhook audit queue failed',e.message));
 });
-async function registerCommands(){ const rest=new REST({version:'10'}).setToken(process.env.DISCORD_TOKEN); if(process.env.GUILD_ID) await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID,process.env.GUILD_ID),{body:commands}); else await rest.put(Routes.applicationCommands(process.env.CLIENT_ID),{body:commands}); }
+async function registerCommands(){
+  const rest=new REST({version:'10'}).setToken(process.env.DISCORD_TOKEN);
+  // Global commands are what Discord exposes in the app profile's Commands section.
+  // Set REGISTER_GUILD_COMMANDS=true only for fast, server-specific development tests.
+  if(String(process.env.REGISTER_GUILD_COMMANDS||'').toLowerCase()==='true' && process.env.GUILD_ID){
+    await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID,process.env.GUILD_ID),{body:commands});
+    console.log(`Registered ${commands.length} guild commands for ${process.env.GUILD_ID}.`);
+  } else {
+    await rest.put(Routes.applicationCommands(process.env.CLIENT_ID),{body:commands});
+    console.log(`Registered ${commands.length} global commands.`);
+  }
+}
 const BOT_NAME=String(process.env.BOT_NAME||'DarkBot').trim().slice(0,80)||'DarkBot';
 const BOT_TAGLINE=String(process.env.BOT_TAGLINE||'نظام متكامل لإدارة سيرفرك باحتراف').trim().slice(0,180);
 const SUPPORT_URL=String(process.env.SUPPORT_URL||'').trim();

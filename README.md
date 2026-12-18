@@ -34,7 +34,7 @@
 ## التثبيت والتشغيل
 
 1. ثبّت Node.js إصدار `18.17` أو أحدث.
-2. انسخ `.env.example` إلى `.env` وأدخل `DISCORD_TOKEN` و`CLIENT_ID`، واستخدم `GUILD_ID` اختياريًا لتسجيل أوامر التجربة داخل سيرفر واحد.
+2. انسخ `.env.example` إلى `.env` وأدخل `DISCORD_TOKEN` و`CLIENT_ID`. يسجل DarkBot الأوامر **Global** افتراضيًا حتى تظهر في قسم Commands داخل ملف التطبيق في Discord. استخدم `GUILD_ID` مع `REGISTER_GUILD_COMMANDS=true` فقط أثناء اختبار سريع داخل سيرفر واحد؛ بعد ذلك أعدها `false` أو احذفها وسجّل Global Commands من جديد.
 3. ثبّت التبعيات وشغّل الاختبارات قبل الإقلاع:
 
 ```bash
