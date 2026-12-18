@@ -131,11 +131,6 @@ async function execute(guild, actor, currentChannelId) {
     try { const role = await withRateLimitRetry(() => guild.roles.create({ name, permissions: [], reason: `Support server rebuild by ${actor.id}` })); createdRoles++; createdRolesByKey.set(key, role); }
     catch (error) { failures.push(`رتبة ${name}: ${error.message}`); }
   }
-  if (createdRolesByKey.size && guild.roles.setPositions) {
-    try {
-      await withRateLimitRetry(() => guild.roles.setPositions(roleDefinitions.map(([, key], index) => ({ role: createdRolesByKey.get(key), position: roleDefinitions.length - index })).filter(item => item.role)));
-    } catch (error) { failures.push(`ترتيب الرتب: ${error.message}`); }
-  }
   for (const channel of data.deletableChannels) {
     try { await withRateLimitRetry(() => channel.delete(`Support server rebuild by ${actor.id}`)); deletedChannels++; }
     catch (error) { failures.push(`حذف روم ${channel.name}: ${error.message}`); }
@@ -143,6 +138,21 @@ async function execute(guild, actor, currentChannelId) {
   for (const role of data.deletableRoles) {
     try { await withRateLimitRetry(() => role.delete(`Support server rebuild by ${actor.id}`)); deletedRoles++; }
     catch (error) { failures.push(`حذف رتبة ${role.name}: ${error.message}`); }
+  }
+  // Discord recalculates every role position after deletions. Move the new roles only now,
+  // from the bottom upward, so the first definition remains the highest role.
+  if (createdRolesByKey.size) {
+    for (let index = roleDefinitions.length - 1; index >= 0; index--) {
+      const [name, key] = roleDefinitions[index];
+      const role = createdRolesByKey.get(key);
+      if (!role) continue;
+      try {
+        const targetPosition = index + 1;
+        if (role.setPosition) await withRateLimitRetry(() => role.setPosition(targetPosition, `Set support role order: ${name}`));
+        else if (guild.roles.setPositions) await withRateLimitRetry(() => guild.roles.setPositions([{ role: role.id, position: targetPosition }]));
+        else failures.push(`ترتيب رتبة ${name}: RoleManager غير متاح`);
+      } catch (error) { failures.push(`ترتيب رتبة ${name}: ${error.message}`); }
+    }
   }
   const categories = new Map();
   for (const definition of categoryDefinitions) {
