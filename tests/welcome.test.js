@@ -16,7 +16,7 @@ test('welcome schema migration is idempotent and preserves ticket and role table
   assert.equal(db.prepare('SELECT role_id FROM role_buttons').get().role_id,'role-1');
   assert.ok(db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='welcome_settings'").get());
   const defaults=welcome.ensureSettings(db,'100000000000000001');
-  assert.equal(defaults.enabled,0);assert.equal(defaults.card_enabled,0);assert.match(defaults.message_template,/{count}/);
+  assert.equal(defaults.enabled,0);assert.equal(defaults.card_enabled,1);assert.match(defaults.message_template,/{count}/);
   assert.equal(defaults.card_theme,'nebula');assert.equal(defaults.card_color,'#7c5ce7');
   db.close();
 });
