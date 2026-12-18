@@ -68,6 +68,8 @@ test('server layout includes a real admin chat, admin utility rooms, and experim
 });
 
 test('role definitions are ordered from highest to lowest with suspended near the bottom', () => {
+  assert.equal(new Set(setup.roleDefinitions.map(([name]) => name)).size, setup.roleDefinitions.length);
+  assert.equal(new Set(setup.roleDefinitions.map(([, key]) => key)).size, setup.roleDefinitions.length);
   assert.equal(setup.roleDefinitions[0][0], '👑・المالك');
   assert.equal(setup.roleDefinitions.findIndex(([name]) => name === '🧰・الإداري') < setup.roleDefinitions.findIndex(([name]) => name === '🚫・موقوف'), true);
   assert.equal(setup.roleDefinitions.at(-1)[0], '🚫・موقوف');

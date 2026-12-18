@@ -156,6 +156,58 @@ async function withRateLimitRetry(fn) {
   }
 }
 
+function overwriteHas(overwrite, field, permission) {
+  return Boolean(overwrite?.[field]?.has?.(permission));
+}
+
+function verifyOverwrite(channel, expected) {
+  const cache = channel?.permissionOverwrites?.cache;
+  if (!cache?.get) return 'تعذر قراءة Permission Overwrites';
+  for (const overwrite of expected) {
+    const actual = cache.get(overwrite.id);
+    if (!actual) return `Overwrite مفقود للمعرف ${overwrite.id}`;
+    for (const permission of overwrite.allow || []) if (!overwriteHas(actual, 'allow', permission)) return `صلاحية سماح مفقودة للمعرف ${overwrite.id}`;
+    for (const permission of overwrite.deny || []) if (!overwriteHas(actual, 'deny', permission)) return `صلاحية منع مفقودة للمعرف ${overwrite.id}`;
+  }
+  return null;
+}
+
+function verifySetup(guild, categories, createdRolesByKey) {
+  const failures = [];
+  const allRoles = [...(guild.roles?.cache?.values?.() || [])];
+  for (const [name, key] of roleDefinitions) {
+    const role = createdRolesByKey.get(key);
+    if (!role) { failures.push(`تحقق رتبة ${name}: لم يتم إنشاؤها`); continue; }
+    const duplicateCount = allRoles.filter(item => item.name === name).length;
+    if (duplicateCount > 1) failures.push(`تحقق رتبة ${name}: يوجد ${duplicateCount} نسخ مكررة`);
+    if (role.hexColor && role.hexColor.toUpperCase() !== roleColors[key].toUpperCase()) failures.push(`تحقق لون ${name}: اللون غير مطابق`);
+    if (role.permissions?.has?.(PermissionFlagsBits.Administrator)) failures.push(`تحقق رتبة ${name}: تحتوي Administrator`);
+    for (const permission of rolePermissions(key)) if (!role.permissions?.has?.(permission)) failures.push(`تحقق صلاحيات ${name}: صلاحية مطلوبة مفقودة`);
+  }
+  for (let index = 0; index < roleDefinitions.length - 1; index++) {
+    const current = createdRolesByKey.get(roleDefinitions[index][1]);
+    const next = createdRolesByKey.get(roleDefinitions[index + 1][1]);
+    if (current && next && Number(current.position) <= Number(next.position)) failures.push(`تحقق الترتيب: ${current.name} ليست أعلى من ${next.name}`);
+  }
+  const channelCache = guild.channels?.cache;
+  for (const definition of categoryDefinitions) {
+    const category = categories.get(definition.key);
+    if (!category) { failures.push(`تحقق كاتوقوري ${definition.name}: غير موجودة`); continue; }
+    const expectedChannels = [
+      ...definition.channels.map(name => ({ name, type: ChannelType.GuildText, voice: false })),
+      ...(definition.voiceChannels || []).map(name => ({ name, type: ChannelType.GuildVoice, voice: true }))
+    ];
+    for (const expected of expectedChannels) {
+      const channel = [...(channelCache?.values?.() || [])].find(item => item.name === expected.name && item.parentId === category.id);
+      if (!channel) { failures.push(`تحقق روم ${expected.name}: غير موجود`); continue; }
+      if (channel.type !== expected.type) failures.push(`تحقق روم ${expected.name}: نوع الروم غير صحيح`);
+      const overwriteError = verifyOverwrite(channel, permissionsForCategory(guild, definition.key, createdRolesByKey, expected.name, expected.voice));
+      if (overwriteError) failures.push(`تحقق صلاحيات ${expected.name}: ${overwriteError}`);
+    }
+  }
+  return failures;
+}
+
 async function execute(guild, actor, currentChannelId) {
   const data = plan(guild, currentChannelId);
   const failures = [];
@@ -181,7 +233,8 @@ async function execute(guild, actor, currentChannelId) {
       const role = createdRolesByKey.get(key);
       if (!role) continue;
       try {
-        const targetPosition = index + 1;
+        // Discord position 0 is @everyone; the first definition must be highest.
+        const targetPosition = roleDefinitions.length - index;
         if (role.setPosition) await withRateLimitRetry(() => role.setPosition(targetPosition, `Set support role order: ${name}`));
         else if (guild.roles.setPositions) await withRateLimitRetry(() => guild.roles.setPositions([{ role: role.id, position: targetPosition }]));
         else failures.push(`ترتيب رتبة ${name}: RoleManager غير متاح`);
@@ -212,6 +265,7 @@ async function execute(guild, actor, currentChannelId) {
   if (!logChannel && logCategory) {
     try { logChannel = await guild.channels.create({ name: '📝・سجل-الإدارة', type: ChannelType.GuildText, parent: logCategory.id, permissionOverwrites: permissionsForCategory(guild, 'logs', createdRolesByKey) }); createdChannels++; } catch (error) { failures.push(`إنشاء روم سجل الإدارة: ${error.message}`); }
   }
+  failures.push(...verifySetup(guild, categories, createdRolesByKey));
   const report = `**تقرير إعادة بناء السيرفر**\nالمنفذ: <@${actor.id}>\nوقت التنفيذ: ${new Date().toLocaleString('ar')}\nالرومات المحذوفة: ${deletedChannels}\nالرتب المحذوفة: ${deletedRoles}\nالكاتوقوري الجديدة: ${createdCategories}\nالرومات الجديدة: ${createdChannels}\nالرتب الجديدة: ${createdRoles}\nالعمليات الفاشلة: ${failures.length ? failures.slice(0, 30).join('\n') : 'لا توجد'}`;
   if (logChannel?.send) await logChannel.send({ content: report, allowedMentions: { parse: [] } }).catch(error => failures.push(`إرسال تقرير السجل: ${error.message}`));
   return { deletedChannels, deletedRoles, createdCategories, createdChannels, createdRoles, failures };
@@ -237,4 +291,4 @@ async function handleButton(interaction, ownerIds = []) {
   catch (error) { releaseLock(interaction.guildId); return interaction.followUp({ content: `❌ توقفت العملية بسبب خطأ غير متوقع: ${error.message}`, ephemeral: true }); }
 }
 
-module.exports = { TARGET_GUILD_ID, COMMAND_NAME, command, categoryDefinitions, roleDefinitions, roleColors, rolePermissions, permissionsForCategory, plan, isAuthorized, handleCommand, handleButton, execute, CONFIRM_ID, CANCEL_ID, locks };
+module.exports = { TARGET_GUILD_ID, COMMAND_NAME, command, categoryDefinitions, roleDefinitions, roleColors, rolePermissions, permissionsForCategory, verifySetup, plan, isAuthorized, handleCommand, handleButton, execute, CONFIRM_ID, CANCEL_ID, locks };
