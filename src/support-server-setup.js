@@ -17,7 +17,13 @@ const CANCEL_ID = 'support_setup_cancel';
 const locks = new Set();
 const lockTimers = new Map();
 const activeExecutions = new Set();
+const cancelRequests = new Set();
 function releaseLock(guildId) { locks.delete(guildId); const timer = lockTimers.get(guildId); if (timer) clearTimeout(timer); lockTimers.delete(guildId); }
+function requestCancel(guildId) {
+  if (!activeExecutions.has(guildId)) return false;
+  cancelRequests.add(guildId);
+  return true;
+}
 
 const roleDefinitions = [
   ['👑・المالك', 'owner'], ['💎・نائب المالك', 'deputy-owner'], ['🏆・الشريك المؤسس', 'co-founder'],
@@ -246,11 +252,13 @@ async function execute(guild, actor, currentChannelId, progress = () => {}) {
   }
   const preflightFailures = preflightSetup(guild, botMember);
   if (preflightFailures.length) return { deletedChannels: 0, deletedRoles: 0, createdCategories: 0, createdChannels: 0, createdRoles: 0, failures: preflightFailures };
+  const cancelled = () => cancelRequests.has(guild.id);
   let deletedChannels = 0; let deletedRoles = 0; let createdCategories = 0; let createdChannels = 0; let createdRoles = 0;
   const createdRolesByKey = new Map();
   const reusedRoleKeys = new Set();
   const deletableRoleIds = new Set(data.deletableRoles.map(role => role.id));
   for (const [name, key] of roleDefinitions.slice().reverse()) {
+    if (cancelled()) break;
     const protectedExisting = [...(guild.roles?.cache?.values?.() || [])].find(role => role.name === name && role.id !== guild.id && !role.managed && !deletableRoleIds.has(role.id));
     if (protectedExisting) {
       createdRolesByKey.set(key, protectedExisting);
@@ -261,10 +269,12 @@ async function execute(guild, actor, currentChannelId, progress = () => {}) {
     catch (error) { failures.push(`رتبة ${name}: ${error.message}`); progress(`⚠️ تعذر إنشاء الرتبة ${name}: ${error.message}`); }
   }
   for (const channel of data.deletableChannels) {
+    if (cancelled()) break;
     try { await withRateLimitRetry(() => channel.delete(`Support server rebuild by ${actor.id}`)); deletedChannels++; }
     catch (error) { failures.push(`حذف روم ${channel.name}: ${error.message}`); }
   }
   for (const role of data.deletableRoles) {
+    if (cancelled()) break;
     try { await withRateLimitRetry(() => role.delete(`Support server rebuild by ${actor.id}`)); deletedRoles++; }
     catch (error) { failures.push(`حذف رتبة ${role.name}: ${error.message}`); }
   }
@@ -272,6 +282,7 @@ async function execute(guild, actor, currentChannelId, progress = () => {}) {
   // from the bottom upward, so the first definition remains the highest role.
   if (createdRolesByKey.size) {
     for (let index = roleDefinitions.length - 1; index >= 0; index--) {
+      if (cancelled()) break;
       const [name, key] = roleDefinitions[index];
       const role = createdRolesByKey.get(key);
       if (!role) continue;
@@ -287,10 +298,12 @@ async function execute(guild, actor, currentChannelId, progress = () => {}) {
   }
   const categories = new Map();
   for (const definition of categoryDefinitions) {
+    if (cancelled()) break;
     try {
       const category = await withRateLimitRetry(() => guild.channels.create({ name: definition.name, type: ChannelType.GuildCategory, permissionOverwrites: permissionsForCategory(guild, definition.key, createdRolesByKey) }));
       createdCategories++; categories.set(definition.key, category);
       for (const name of definition.channels) {
+        if (cancelled()) break;
         try {
           await withRateLimitRetry(() => guild.channels.create({ name, type: ChannelType.GuildText, parent: category.id, permissionOverwrites: permissionsForCategory(guild, definition.key, createdRolesByKey, name, false) }));
           createdChannels++;
@@ -298,6 +311,7 @@ async function execute(guild, actor, currentChannelId, progress = () => {}) {
         } catch (error) { failures.push(`إنشاء روم ${name}: ${error.message}`); }
       }
       for (const name of definition.voiceChannels || []) {
+        if (cancelled()) break;
         try {
           await withRateLimitRetry(() => guild.channels.create({ name, type: ChannelType.GuildVoice, parent: category.id, permissionOverwrites: permissionsForCategory(guild, definition.key, createdRolesByKey, name, true) }));
           createdChannels++;
@@ -312,6 +326,7 @@ async function execute(guild, actor, currentChannelId, progress = () => {}) {
     try { logChannel = await guild.channels.create({ name: '📝・سجل-الإدارة', type: ChannelType.GuildText, parent: logCategory.id, permissionOverwrites: permissionsForCategory(guild, 'logs', createdRolesByKey) }); createdChannels++; } catch (error) { failures.push(`إنشاء روم سجل الإدارة: ${error.message}`); }
   }
   failures.push(...verifySetup(guild, categories, createdRolesByKey));
+  if (cancelled()) failures.unshift('🛑 أُلغي التنفيذ بواسطة أمر -الغاء.');
   const report = `**تقرير إعادة بناء السيرفر**\nالمنفذ: <@${actor.id}>\nوقت التنفيذ: ${new Date().toLocaleString('ar')}\nالرومات المحذوفة: ${deletedChannels}\nالرتب المحذوفة: ${deletedRoles}\nالكاتوقوري الجديدة: ${createdCategories}\nالرومات الجديدة: ${createdChannels}\nالرتب الجديدة: ${createdRoles}\nالعمليات الفاشلة: ${failures.length ? failures.slice(0, 30).join('\n') : 'لا توجد'}`;
   if (logChannel?.send) await logChannel.send({ content: report, allowedMentions: { parse: [] } }).catch(error => failures.push(`إرسال تقرير السجل: ${error.message}`));
   return { deletedChannels, deletedRoles, createdCategories, createdChannels, createdRoles, failures };
@@ -338,6 +353,7 @@ async function handleCommand(interaction, ownerIds = []) {
     return interaction.editReply({ content: `❌ توقفت العملية بسبب خطأ غير متوقع: ${error.message}`, embeds: [], components: [] }).catch(() => {});
   } finally {
     activeExecutions.delete(interaction.guildId);
+    cancelRequests.delete(interaction.guildId);
     releaseLock(interaction.guildId);
   }
 }
@@ -360,8 +376,9 @@ async function handleButton(interaction, ownerIds = []) {
     return interaction.followUp({ content: `❌ توقفت العملية بسبب خطأ غير متوقع: ${error.message}`, ephemeral: true });
   } finally {
     activeExecutions.delete(interaction.guildId);
+    cancelRequests.delete(interaction.guildId);
     releaseLock(interaction.guildId);
   }
 }
 
-module.exports = { TARGET_GUILD_ID, COMMAND_NAME, command, categoryDefinitions, roleDefinitions, roleColors, rolePermissions, permissionsForCategory, verifySetup, preflightSetup, plan, isAuthorized, handleCommand, handleButton, execute, CONFIRM_ID, CANCEL_ID, locks };
+module.exports = { TARGET_GUILD_ID, COMMAND_NAME, command, categoryDefinitions, roleDefinitions, roleColors, rolePermissions, permissionsForCategory, verifySetup, preflightSetup, plan, isAuthorized, handleCommand, handleButton, execute, requestCancel, CONFIRM_ID, CANCEL_ID, locks };

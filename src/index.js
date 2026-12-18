@@ -202,6 +202,12 @@ client.on('guildMemberAdd',member=>{void welcomeService.handleMemberJoin(member)
 client.on('messageCreate',async message=>{
   try{
     if(!message.guild||message.author.bot) return;
+    if(message.content.trim()==='-الغاء'){
+      const allowed = message.guild.ownerId===message.author.id || OWNER_IDS.includes(message.author.id) || Boolean(message.member?.permissions?.has(PermissionFlagsBits.Administrator));
+      if(!allowed) return message.reply({content:'❌ لا تملك صلاحية إلغاء عملية إعداد السيرفر.'}).catch(()=>{});
+      const cancelled = supportSetup.requestCancel(message.guild.id);
+      return message.reply({content:cancelled?'🛑 تم استلام أمر الإلغاء. ستتوقف عمليات الإعداد بعد انتهاء طلب Discord الجاري.':'ℹ️ لا توجد عملية إعداد جارية لإلغائها.'}).catch(()=>{});
+    }
     const settings=securitySettings(message.guild.id),member=message.member;
     if(!settings.enabled||!settings.anti_spam_enabled||securityExempt(message.guild,member,settings,true,false)||security.isWhitelisted(db.db,message.guild.id,message.channel.id,'channel')) return;
     const key=`${message.guild.id}:${message.author.id}`,now=Date.now(),window=Number(settings.spam_window_seconds||8)*1000;
