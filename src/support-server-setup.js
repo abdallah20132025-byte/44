@@ -220,9 +220,19 @@ function verifySetup(guild, categories, createdRolesByKey) {
   return failures;
 }
 
+function preflightSetup(guild) {
+  const member = guild.members?.me;
+  if (!member) return ['فحص البداية: تعذر العثور على عضو البوت داخل السيرفر'];
+  const required = [[PermissionFlagsBits.ViewChannel, 'ViewChannel'], [PermissionFlagsBits.ManageRoles, 'ManageRoles'], [PermissionFlagsBits.ManageChannels, 'ManageChannels']];
+  const missing = required.filter(([permission]) => !member.permissions?.has?.(permission)).map(([, name]) => name);
+  return missing.length ? [`فحص البداية: البوت يفتقد صلاحيات مطلوبة (${missing.join(', ')}) ولم يبدأ الحذف أو الإنشاء`] : [];
+}
+
 async function execute(guild, actor, currentChannelId, progress = () => {}) {
   const data = plan(guild, currentChannelId);
   const failures = [];
+  const preflightFailures = preflightSetup(guild);
+  if (preflightFailures.length) return { deletedChannels: 0, deletedRoles: 0, createdCategories: 0, createdChannels: 0, createdRoles: 0, failures: preflightFailures };
   let deletedChannels = 0; let deletedRoles = 0; let createdCategories = 0; let createdChannels = 0; let createdRoles = 0;
   const createdRolesByKey = new Map();
   const reusedRoleKeys = new Set();
@@ -331,4 +341,4 @@ async function handleButton(interaction, ownerIds = []) {
   }
 }
 
-module.exports = { TARGET_GUILD_ID, COMMAND_NAME, command, categoryDefinitions, roleDefinitions, roleColors, rolePermissions, permissionsForCategory, verifySetup, plan, isAuthorized, handleCommand, handleButton, execute, CONFIRM_ID, CANCEL_ID, locks };
+module.exports = { TARGET_GUILD_ID, COMMAND_NAME, command, categoryDefinitions, roleDefinitions, roleColors, rolePermissions, permissionsForCategory, verifySetup, preflightSetup, plan, isAuthorized, handleCommand, handleButton, execute, CONFIRM_ID, CANCEL_ID, locks };

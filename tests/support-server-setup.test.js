@@ -113,6 +113,14 @@ test('support permissions expose only the ticket entry room publicly and protect
   assert.equal(voice.find(overwrite => overwrite.id === 'support').allow.includes(PermissionFlagsBits.Speak), true);
 });
 
+test('preflight rejects missing bot management permissions before destructive work', () => {
+  const guild = { members: { me: { permissions: { has: permission => permission === PermissionFlagsBits.ViewChannel } } } };
+  const failures = setup.preflightSetup(guild);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /ManageRoles/);
+  assert.match(failures[0], /ManageChannels/);
+});
+
 test('stale preview locks are cleared so a new setup can start', async () => {
   setup.locks.clear();
   const first = interaction({ userId: 'owner' });
