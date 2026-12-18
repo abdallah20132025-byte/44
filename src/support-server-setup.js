@@ -151,10 +151,10 @@ function permissionsForCategory(guild, key, roles, channelName = null, isVoice =
 function withTimeout(fn, label = 'Discord request') {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
-      const error = new Error(`${label} timed out after 30 seconds`);
+      const error = new Error(`${label} timed out after 15 seconds`);
       error.code = 'SETUP_TIMEOUT';
       reject(error);
-    }, 30000);
+    }, 15000);
     Promise.resolve().then(fn).then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
   });
 }
@@ -220,7 +220,7 @@ function verifySetup(guild, categories, createdRolesByKey) {
   return failures;
 }
 
-async function execute(guild, actor, currentChannelId) {
+async function execute(guild, actor, currentChannelId, progress = () => {}) {
   const data = plan(guild, currentChannelId);
   const failures = [];
   let deletedChannels = 0; let deletedRoles = 0; let createdCategories = 0; let createdChannels = 0; let createdRoles = 0;
@@ -234,8 +234,8 @@ async function execute(guild, actor, currentChannelId) {
       reusedRoleKeys.add(key);
       continue;
     }
-    try { const role = await withRateLimitRetry(() => guild.roles.create({ name, color: roleColors[key] || '#95A5A6', permissions: rolePermissions(key), reason: `Support server rebuild by ${actor.id}` })); createdRoles++; createdRolesByKey.set(key, role); }
-    catch (error) { failures.push(`رتبة ${name}: ${error.message}`); }
+    try { const role = await withRateLimitRetry(() => guild.roles.create({ name, color: roleColors[key] || '#95A5A6', permissions: rolePermissions(key), reason: `Support server rebuild by ${actor.id}` }), `إنشاء رتبة ${name}`); createdRoles++; createdRolesByKey.set(key, role); progress(`✅ تم إنشاء الرتبة ${name} (${createdRoles}/${roleDefinitions.length})`); }
+    catch (error) { failures.push(`رتبة ${name}: ${error.message}`); progress(`⚠️ تعذر إنشاء الرتبة ${name}: ${error.message}`); }
   }
   for (const channel of data.deletableChannels) {
     try { await withRateLimitRetry(() => channel.delete(`Support server rebuild by ${actor.id}`)); deletedChannels++; }
@@ -271,12 +271,14 @@ async function execute(guild, actor, currentChannelId) {
         try {
           await withRateLimitRetry(() => guild.channels.create({ name, type: ChannelType.GuildText, parent: category.id, permissionOverwrites: permissionsForCategory(guild, definition.key, createdRolesByKey, name, false) }));
           createdChannels++;
+          progress(`✅ تم إنشاء الروم ${name}`);
         } catch (error) { failures.push(`إنشاء روم ${name}: ${error.message}`); }
       }
       for (const name of definition.voiceChannels || []) {
         try {
           await withRateLimitRetry(() => guild.channels.create({ name, type: ChannelType.GuildVoice, parent: category.id, permissionOverwrites: permissionsForCategory(guild, definition.key, createdRolesByKey, name, true) }));
           createdChannels++;
+          progress(`✅ تم إنشاء الروم الصوتي ${name}`);
         } catch (error) { failures.push(`إنشاء روم صوتي ${name}: ${error.message}`); }
       }
     } catch (error) { failures.push(`إنشاء كاتوقوري ${definition.name}: ${error.message}`); }
@@ -316,8 +318,10 @@ async function handleButton(interaction, ownerIds = []) {
   activeExecutions.add(interaction.guildId);
   try {
     await interaction.update({ content: '⏳ بدأ التنفيذ بعد التأكيد. سيتم تسجيل الإخفاقات ومتابعة العمليات الممكنة.', embeds: [], components: [] });
-    await interaction.followUp({ content: '🔄 تم استلام التأكيد. جارٍ الآن إنشاء الرتب وترتيبها ثم إنشاء الكاتوقوري والرومات وتدقيق الصلاحيات. ستظهر النتيجة النهائية بعد اكتمال التحقق.', ephemeral: true }).catch(() => {});
-    const result = await execute(interaction.guild, interaction.user, interaction.channelId);
+    let progressMessage;
+    await interaction.followUp({ content: '🔄 تم استلام التأكيد. جارٍ الآن إنشاء الرتب وترتيبها ثم إنشاء الكاتوقوري والرومات وتدقيق الصلاحيات. ستظهر النتيجة النهائية بعد اكتمال التحقق.', ephemeral: true, fetchReply: true }).then(message => { progressMessage = message; }).catch(() => {});
+    const progress = content => { if (progressMessage?.edit) Promise.resolve(progressMessage.edit({ content })).catch(() => {}); };
+    const result = await execute(interaction.guild, interaction.user, interaction.channelId, progress);
     return interaction.followUp({ content: `✅ اكتملت العملية. حُذفت ${result.deletedChannels} قناة و${result.deletedRoles} رتبة، وأُنشئت ${result.createdCategories} كاتوقوري و${result.createdChannels} روم و${result.createdRoles} رتبة.${result.failures.length ? `\n⚠️ إخفاقات مسجلة: ${result.failures.length}` : ''}`, ephemeral: true });
   } catch (error) {
     return interaction.followUp({ content: `❌ توقفت العملية بسبب خطأ غير متوقع: ${error.message}`, ephemeral: true });
