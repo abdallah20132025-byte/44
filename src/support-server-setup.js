@@ -148,12 +148,23 @@ function permissionsForCategory(guild, key, roles, channelName = null, isVoice =
   return overwrites;
 }
 
-async function withRateLimitRetry(fn) {
-  try { return await fn(); } catch (error) {
+function withTimeout(fn, label = 'Discord request') {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      const error = new Error(`${label} timed out after 30 seconds`);
+      error.code = 'SETUP_TIMEOUT';
+      reject(error);
+    }, 30000);
+    Promise.resolve().then(fn).then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
+  });
+}
+
+async function withRateLimitRetry(fn, label = 'Discord request') {
+  try { return await withTimeout(fn, label); } catch (error) {
     if (Number(error?.status || error?.code) !== 429) throw error;
     const wait = Math.min(15000, Math.max(1000, Number(error?.retryAfter || error?.data?.retry_after || 1000)));
     await new Promise(resolve => setTimeout(resolve, wait));
-    return fn();
+    return withTimeout(fn, label);
   }
 }
 
