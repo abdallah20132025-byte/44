@@ -34,11 +34,12 @@ const roleDefinitions = [
 ];
 
 const categoryDefinitions = [
-  { name: '📌・معلومات-السيرفر', key: 'info', channels: ['👋・الترحيب', '📜・القوانين', '📢・الإعلانات', '🧾・التحديثات', '🔗・روابط-مهمة'] },
-  { name: '💬・المجتمع', key: 'community', channels: ['💬・الدردشة-العامة', '🤖・أوامر-البوت', '💡・الاقتراحات', '🐛・بلاغات-الأخطاء', '❓・الأسئلة-الشائعة'] },
-  { name: '🎫・الدعم-الفني', key: 'support', channels: ['🎟️・فتح-تذكرة', '🛠️・الدعم-الفني', '📂・التذاكر-المغلقة'] },
+  { name: '📌・معلومات-السيرفر', key: 'info', channels: ['👋・الترحيب', '📜・القوانين', '📢・الإعلانات', '🧾・التحديثات', '🔗・روابط-مهمة', '🆘・مساعدة-السيرفر'] },
+  { name: '💬・المجتمع', key: 'community', channels: ['💬・الدردشة-العامة', '🤖・أوامر-البوت', '💡・الاقتراحات', '🐛・بلاغات-الأخطاء', '❓・الأسئلة-الشائعة', '🎉・الفعاليات', '📸・مشاركة-المحتوى'] },
+  { name: '🎫・الدعم-الفني', key: 'support', channels: ['🎟️・فتح-تذكرة', '🛠️・الدعم-الفني', '📂・التذاكر-المغلقة', '📚・دليل-الدعم', '📣・تنبيهات-الدعم'] },
   { name: '🗄️・السجلات', key: 'logs', channels: ['📋・سجل-التذاكر', '📝・سجل-الإدارة'] },
-  { name: '🔒・الإدارة', key: 'admin', channels: ['🔐・غرفة-الإدارة'] }
+  { name: '🔒・الإدارة', key: 'admin', channels: ['🔐・غرفة-الإدارة', '💬・شات-الإدارة', '📢・إعلانات-الإدارة', '🗂️・خطط-الإدارة', '📝・ملاحظات-الإدارة'] },
+  { name: '🧪・التجارب', key: 'experiments', channels: ['🧪・مختبر-التجارب', '🤖・تجارب-البوت', '🛠️・تجارب-الأوامر', '🎨・تجارب-التصميم', '🐛・اختبار-الأخطاء'] }
 ];
 
 const command = new SlashCommandBuilder()
@@ -99,13 +100,15 @@ function roleId(roles, key) { return roles.get(key)?.id; }
 function permissionsForCategory(guild, key, roles) {
   const e = everyone(guild).id;
   const support = [roleId(roles, 'support-team'), roleId(roles, 'technical-support'), roleId(roles, 'ticket-manager'), roleId(roles, 'ticket-agent')].filter(Boolean);
-  const admin = ['senior-admin', 'server-manager', 'head-admin', 'administrator'].map(k => roleId(roles, k)).filter(Boolean);
+  const admin = ['senior-admin', 'server-manager', 'assistant-manager', 'head-admin', 'administrator', 'head-moderator', 'moderator', 'chat-moderator', 'discipline-manager'].map(k => roleId(roles, k)).filter(Boolean);
   const owner = ['owner', 'deputy-owner'].map(k => roleId(roles, k)).filter(Boolean);
+  const testers = ['lead-tester', 'tester', 'tested-member', 'bug-hunter'].map(k => roleId(roles, k)).filter(Boolean);
   const overwrites = [{ id: e, allow: [PermissionFlagsBits.ViewChannel] }];
   if (key === 'community') overwrites[0].allow.push(PermissionFlagsBits.SendMessages);
   if (key === 'support') overwrites.push(...support.map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageMessages] })));
   if (key === 'logs') overwrites.push(...[...support, ...admin].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory] })));
-  if (key === 'admin') { overwrites[0] = { id: e, deny: [PermissionFlagsBits.ViewChannel] }; overwrites.push(...owner.map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
+  if (key === 'admin') { overwrites[0] = { id: e, deny: [PermissionFlagsBits.ViewChannel] }; overwrites.push(...[...owner, ...admin].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
+  if (key === 'experiments') { overwrites.push(...[...admin, ...testers].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
   if (key === 'info') overwrites.push(...admin.map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageMessages] })));
   return overwrites;
 }
@@ -127,6 +130,11 @@ async function execute(guild, actor, currentChannelId) {
   for (const [name, key] of roleDefinitions.slice().reverse()) {
     try { const role = await withRateLimitRetry(() => guild.roles.create({ name, permissions: [], reason: `Support server rebuild by ${actor.id}` })); createdRoles++; createdRolesByKey.set(key, role); }
     catch (error) { failures.push(`رتبة ${name}: ${error.message}`); }
+  }
+  if (createdRolesByKey.size && guild.roles.setPositions) {
+    try {
+      await withRateLimitRetry(() => guild.roles.setPositions(roleDefinitions.map(([, key], index) => ({ role: createdRolesByKey.get(key), position: roleDefinitions.length - index })).filter(item => item.role)));
+    } catch (error) { failures.push(`ترتيب الرتب: ${error.message}`); }
   }
   for (const channel of data.deletableChannels) {
     try { await withRateLimitRetry(() => channel.delete(`Support server rebuild by ${actor.id}`)); deletedChannels++; }

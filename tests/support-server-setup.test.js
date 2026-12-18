@@ -54,6 +54,21 @@ test('plan excludes everyone, managed roles, bot role, and roles at or above bot
   assert.deepEqual(result.deletableRoles, [lower]);
 });
 
+test('server layout includes a real admin chat, admin utility rooms, and experiment rooms', () => {
+  const admin = setup.categoryDefinitions.find(category => category.key === 'admin');
+  const experiments = setup.categoryDefinitions.find(category => category.key === 'experiments');
+  assert.ok(admin.channels.includes('💬・شات-الإدارة'));
+  assert.ok(admin.channels.includes('🗂️・خطط-الإدارة'));
+  assert.ok(experiments.channels.includes('🧪・مختبر-التجارب'));
+  assert.ok(experiments.channels.includes('🤖・تجارب-البوت'));
+});
+
+test('role definitions are ordered from highest to lowest with suspended near the bottom', () => {
+  assert.equal(setup.roleDefinitions[0][0], '👑・المالك');
+  assert.equal(setup.roleDefinitions.findIndex(([name]) => name === '🧰・الإداري') < setup.roleDefinitions.findIndex(([name]) => name === '🚫・موقوف'), true);
+  assert.equal(setup.roleDefinitions.at(-1)[0], '🚫・موقوف');
+});
+
 test('same guild cannot start a second preview while the first operation is locked', async () => {
   setup.locks.clear();
   const first = interaction({ userId: 'owner' });
