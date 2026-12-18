@@ -6,6 +6,7 @@ const { renderWelcomeCard } = require('./welcome-card');
 
 const TEXT_CHANNEL_TYPES=[ChannelType.GuildText,ChannelType.GuildAnnouncement];
 const ADMIN=PermissionFlagsBits.ManageGuild;
+const SUPPORT_GUILD_ID='1553488665941115052';
 const commands=[
   new SlashCommandBuilder().setName('welcome-config').setDescription('ضبط الترحيب والقناة والبطاقة والرسالة الخاصة والرتبة').setDefaultMemberPermissions(ADMIN)
     .addBooleanOption(o=>o.setName('enabled').setDescription('تشغيل أو إيقاف الترحيب'))
@@ -60,7 +61,9 @@ function createWelcomeService({database,client}) {
     const payload={content,allowedMentions:{parse:[],users:[member.id],roles:[],repliedUser:false}};
     if(settings.card_enabled){
       const embed=new EmbedBuilder().setColor(settings.card_color||'#7c5ce7').setDescription('🎉 انضم عضو جديد إلى السيرفر.').setTimestamp();
-      const title=welcome.formatTemplate(settings.card_title||'{username} نوّر السيرفر',values);
+      const defaultTitle=member.guild.id===SUPPORT_GUILD_ID?'مرحبًا بك في الدعم الفني':'{username} نوّر السيرفر';
+      const configuredTitle=settings.card_title&&settings.card_title!=='{username} نوّر السيرفر'?settings.card_title:defaultTitle;
+      const title=welcome.formatTemplate(configuredTitle,values);
       const image=await renderWelcomeCard({member,guild:member.guild,count,rulesChannelId:settings.rules_channel_id,theme:settings.card_theme,color:settings.card_color,title});
       const attachment=new AttachmentBuilder(image,{name:'welcome-card.png'});
       embed.setImage('attachment://welcome-card.png');payload.embeds=[embed];payload.files=[attachment];

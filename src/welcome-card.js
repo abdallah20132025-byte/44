@@ -9,6 +9,7 @@ for(const file of ['Amiri-Regular.ttf','Amiri-Bold.ttf'])GlobalFonts.registerFro
 
 const WIDTH=1200, HEIGHT=675;
 const CDN_HOSTS=new Set(['cdn.discordapp.com','media.discordapp.net']);
+const SUPPORT_GUILD_ID='1553488665941115052';
 
 function safeImageURL(value) {
   try {
@@ -48,6 +49,7 @@ function safeText(value,max=60) { return String(value||'').replace(/[\u0000-\u00
 async function renderWelcomeCard({member,guild,count,rulesChannelId=null,theme='nebula',color='#7c5ce7',title=null}) {
   const canvas=createCanvas(WIDTH,HEIGHT),ctx=canvas.getContext('2d');
   ctx.direction='rtl';
+  const isSupportGuild=guild?.id===SUPPORT_GUILD_ID;
   const themes={nebula:'welcome-nebula.png',oasis:'welcome-oasis.png',aurora:'welcome-aurora.png'};
   const background=themes[theme]||themes.nebula;
   try {
@@ -58,7 +60,7 @@ async function renderWelcomeCard({member,guild,count,rulesChannelId=null,theme='
     const base=ctx.createLinearGradient(0,0,WIDTH,HEIGHT);base.addColorStop(0,'#171329');base.addColorStop(.5,'#32204c');base.addColorStop(1,'#143c44');ctx.fillStyle=base;ctx.fillRect(0,0,WIDTH,HEIGHT);
   }
   const shade=ctx.createLinearGradient(0,0,0,HEIGHT);shade.addColorStop(0,'rgba(7,8,24,.48)');shade.addColorStop(.55,'rgba(7,8,24,.30)');shade.addColorStop(1,'rgba(7,8,24,.68)');ctx.fillStyle=shade;ctx.fillRect(0,0,WIDTH,HEIGHT);
-  const accent=/^#[\da-fA-F]{6}$/.test(String(color))?color:'#7c5ce7';
+  const accent=isSupportGuild?'#8b5cf6':(/^#[\da-fA-F]{6}$/.test(String(color))?color:'#7c5ce7');
   // Subtle frame and decorative accents.
   roundedRect(ctx,22,22,WIDTH-44,HEIGHT-44,34);ctx.strokeStyle=accent;ctx.globalAlpha=.78;ctx.lineWidth=3;ctx.stroke();ctx.globalAlpha=1;
   ctx.fillStyle='rgba(255,255,255,.08)';roundedRect(ctx,90,82,WIDTH-180,HEIGHT-164,32);ctx.fill();
@@ -76,16 +78,17 @@ async function renderWelcomeCard({member,guild,count,rulesChannelId=null,theme='
   ctx.restore();
   if(guildIcon){ctx.save();ctx.beginPath();ctx.arc(102,116,33,0,Math.PI*2);ctx.clip();ctx.drawImage(guildIcon,69,83,66,66);ctx.restore();}
   ctx.textAlign='center';ctx.textBaseline='middle';
-  ctx.fillStyle='rgba(255,255,255,.76)';ctx.font='600 21px WelcomeArabic, Arial, sans-serif';ctx.fillText('أهلاً بك في',WIDTH/2,378);
+  ctx.fillStyle='rgba(255,255,255,.76)';ctx.font='600 21px WelcomeArabic, Arial, sans-serif';ctx.fillText(isSupportGuild?'بوابة الدعم الفني':'أهلاً بك في',WIDTH/2,378);
   ctx.fillStyle='#fff9e9';const cardTitle=safeText(title||`${display} نوّر السيرفر`,90);fitText(ctx,cardTitle,930,57);ctx.fillText(cardTitle,WIDTH/2,438);
   ctx.fillStyle='rgba(255,255,255,.78)';ctx.font='500 24px WelcomeArabic, Arial, sans-serif';fitText(ctx,guildName,780,24,'500');ctx.fillText(guildName,WIDTH/2,483);
   const badgeText=`العضو رقم ${Number(count)||0}`;ctx.font='700 21px WelcomeArabic, Arial, sans-serif';const badgeWidth=Math.max(220,ctx.measureText(badgeText).width+56);
   roundedRect(ctx,(WIDTH-badgeWidth)/2,520,badgeWidth,54,27);ctx.fillStyle='rgba(255,255,255,.15)';ctx.fill();ctx.strokeStyle=accent;ctx.lineWidth=2;ctx.stroke();ctx.fillStyle='#fff';ctx.fillText(badgeText,WIDTH/2,547);
+  if(isSupportGuild){ctx.fillStyle='rgba(255,255,255,.62)';ctx.font='500 16px WelcomeArabic, Arial, sans-serif';ctx.fillText('حلول • مساعدة • مجتمع',WIDTH/2,620);}
   ctx.direction='ltr';ctx.textAlign='left';ctx.fillStyle='rgba(255,255,255,.72)';ctx.font='500 17px WelcomeMixed, Arial, sans-serif';ctx.fillText(tag,92,592);
   ctx.direction='rtl';
   const joined=member?.joinedAt?new Date(member.joinedAt).toLocaleDateString('ar',{year:'numeric',month:'short',day:'numeric'}):'';
   if(joined){ctx.textAlign='right';ctx.fillText(`تاريخ الانضمام ${joined}`,WIDTH-92,592);}
-  if(rulesChannelId){ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,.67)';ctx.font='500 16px WelcomeArabic, Arial, sans-serif';ctx.fillText('لا تنسَ الاطلاع على القوانين',WIDTH/2,625);}
+  if(rulesChannelId){ctx.textAlign='center';ctx.fillStyle='rgba(255,255,255,.67)';ctx.font='500 16px WelcomeArabic, Arial, sans-serif';ctx.fillText('لا تنسَ الاطلاع على القوانين',WIDTH/2,isSupportGuild?650:625);}
   return canvas.toBuffer('image/png');
 }
 
