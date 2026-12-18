@@ -28,9 +28,8 @@ test('command is restricted to the target guild and authorized users', async () 
   await setup.handleCommand(denied, []);
   assert.match(denied.replies[0].content, /لا تملك صلاحية/);
   const owner = interaction({ userId: 'owner' });
-  // A real execution is intentionally not started by this unit test because
-  // the command now performs destructive work immediately after deferReply.
-  assert.equal(typeof owner.deferReply, 'function');
+  await setup.handleCommand(owner, []);
+  assert.ok(owner.replies[0].embeds?.length);
   setup.locks.clear();
 });
 
@@ -130,12 +129,12 @@ test('preflight accepts freshly fetched bot permissions when the member cache is
   assert.deepEqual(setup.preflightSetup(guild, fetchedMember), []);
 });
 
-test('direct setup releases its lock after an execution attempt', async () => {
+test('stale preview locks are cleared so a new setup can start', async () => {
   setup.locks.clear();
   const first = interaction({ userId: 'owner' });
   const second = interaction({ userId: 'owner' });
   await setup.handleCommand(first, []);
   await setup.handleCommand(second, []);
-  assert.ok(second.replies.some(reply => /فحص البداية|اكتملت|توقفت/.test(reply.content || '')));
+  assert.ok(second.replies[0].embeds?.length);
   setup.locks.clear();
 });

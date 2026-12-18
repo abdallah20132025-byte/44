@@ -344,21 +344,11 @@ async function handleCommand(interaction, ownerIds = []) {
     // a failed interaction, restart, or lost button cannot block setup forever.
     releaseLock(interaction.guildId);
   }
+  const data = plan(interaction.guild, interaction.channelId);
   locks.add(interaction.guildId);
   lockTimers.set(interaction.guildId, setTimeout(() => releaseLock(interaction.guildId), 15 * 60 * 1000).unref());
-  activeExecutions.add(interaction.guildId);
-  try {
-    await interaction.deferReply({ ephemeral: true });
-    const result = await execute(interaction.guild, interaction.user, interaction.channelId);
-    return interaction.editReply({ content: `✅ اكتملت إعادة بناء السيرفر مباشرة. حُذفت ${result.deletedChannels} قناة و${result.deletedRoles} رتبة، وأُنشئت ${result.createdCategories} كاتوقوري و${result.createdChannels} روم و${result.createdRoles} رتبة.${result.failures.length ? `\n⚠️ تعذر تنفيذ ${result.failures.length} عملية: ${result.failures.slice(0, 10).join('\n')}` : ''}`, embeds: [], components: [] });
-  } catch (error) {
-    console.error('[support-server-setup] direct setup failed:', error);
-    return interaction.editReply({ content: `❌ توقفت العملية بسبب خطأ غير متوقع: ${error.message}`, embeds: [], components: [] }).catch(() => {});
-  } finally {
-    activeExecutions.delete(interaction.guildId);
-    cancelRequests.delete(interaction.guildId);
-    releaseLock(interaction.guildId);
-  }
+  try { return await interaction.reply({ embeds: [previewEmbed(interaction.guild, data)], components: buttons(), ephemeral: true }); }
+  catch (error) { releaseLock(interaction.guildId); throw error; }
 }
 
 async function handleButton(interaction, ownerIds = []) {
