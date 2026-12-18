@@ -60,10 +60,10 @@ function rolePermissions(key) {
 const categoryDefinitions = [
   { name: '📌・معلومات-السيرفر', key: 'info', channels: ['👋・الترحيب', '📜・القوانين', '📢・الإعلانات', '🧾・التحديثات', '🔗・روابط-مهمة', '🆘・مساعدة-السيرفر'] },
   { name: '💬・المجتمع', key: 'community', channels: ['💬・الدردشة-العامة', '🤖・أوامر-البوت', '💡・الاقتراحات', '🐛・بلاغات-الأخطاء', '❓・الأسئلة-الشائعة', '🎉・الفعاليات', '📸・مشاركة-المحتوى'] },
-  { name: '🎫・الدعم-الفني', key: 'support', channels: ['🎟️・فتح-تذكرة', '🛠️・الدعم-الفني', '📂・التذاكر-المغلقة', '📚・دليل-الدعم', '📣・تنبيهات-الدعم'] },
+  { name: '🎫・الدعم-الفني', key: 'support', channels: ['🎟️・فتح-تذكرة', '🛠️・الدعم-الفني', '📂・التذاكر-المغلقة', '📚・دليل-الدعم', '📣・تنبيهات-الدعم'], voiceChannels: ['🔊・دعم-صوتي', '🎙️・غرفة-التذاكر'] },
   { name: '🗄️・السجلات', key: 'logs', channels: ['📋・سجل-التذاكر', '📝・سجل-الإدارة'] },
-  { name: '🔒・الإدارة', key: 'admin', channels: ['🔐・غرفة-الإدارة', '💬・شات-الإدارة', '📢・إعلانات-الإدارة', '🗂️・خطط-الإدارة', '📝・ملاحظات-الإدارة'] },
-  { name: '🧪・التجارب', key: 'experiments', channels: ['🧪・مختبر-التجارب', '🤖・تجارب-البوت', '🛠️・تجارب-الأوامر', '🎨・تجارب-التصميم', '🐛・اختبار-الأخطاء'] }
+  { name: '🔒・الإدارة', key: 'admin', channels: ['🔐・غرفة-الإدارة', '💬・شات-الإدارة', '📢・إعلانات-الإدارة', '🗂️・خطط-الإدارة', '📝・ملاحظات-الإدارة'], voiceChannels: ['🔊・اجتماع-الإدارة'] },
+  { name: '🧪・التجارب', key: 'experiments', channels: ['🧪・مختبر-التجارب', '🤖・تجارب-البوت', '🛠️・تجارب-الأوامر', '🎨・تجارب-التصميم', '🐛・اختبار-الأخطاء'], voiceChannels: ['🔊・مختبر-صوتي'] }
 ];
 
 const command = new SlashCommandBuilder()
@@ -92,7 +92,7 @@ function plan(guild, currentChannelId) {
     channelsToDelete: deletableChannels.length,
     rolesToDelete: deletableRoles.length,
     categories: categoryDefinitions.map(c => c.name),
-    channels: categoryDefinitions.flatMap(c => c.channels),
+    channels: categoryDefinitions.flatMap(c => [...c.channels, ...(c.voiceChannels || [])]),
     roles: roleDefinitions.map(([name]) => name),
     deletableChannels,
     deletableRoles
@@ -121,19 +121,28 @@ function buttons() {
 
 function everyone(guild) { return guild.roles.everyone || { id: guild.id }; }
 function roleId(roles, key) { return roles.get(key)?.id; }
-function permissionsForCategory(guild, key, roles) {
+function permissionsForCategory(guild, key, roles, channelName = null, isVoice = false) {
   const e = everyone(guild).id;
   const support = [roleId(roles, 'support-team'), roleId(roles, 'technical-support'), roleId(roles, 'ticket-manager'), roleId(roles, 'ticket-agent')].filter(Boolean);
   const admin = ['senior-admin', 'server-manager', 'assistant-manager', 'head-admin', 'administrator', 'head-moderator', 'moderator', 'chat-moderator', 'discipline-manager'].map(k => roleId(roles, k)).filter(Boolean);
   const owner = ['owner', 'deputy-owner'].map(k => roleId(roles, k)).filter(Boolean);
   const testers = ['lead-tester', 'tester', 'tested-member', 'bug-hunter'].map(k => roleId(roles, k)).filter(Boolean);
-  const overwrites = [{ id: e, allow: [PermissionFlagsBits.ViewChannel] }];
+  const restricted = ['logs', 'admin', 'experiments'].includes(key) || key === 'support' && !['🎟️・فتح-تذكرة', '📚・دليل-الدعم'].includes(channelName);
+  const publicSupport = key === 'support' && ['🎟️・فتح-تذكرة', '📚・دليل-الدعم'].includes(channelName);
+  const overwrites = [{ id: e, ...(restricted ? { deny: [PermissionFlagsBits.ViewChannel] } : { allow: [PermissionFlagsBits.ViewChannel] }) }];
+  if (publicSupport) overwrites[0].allow = [PermissionFlagsBits.ViewChannel, ...(channelName === '🎟️・فتح-تذكرة' ? [PermissionFlagsBits.SendMessages] : [])];
   const botId = guild.members?.me?.id;
-  if (botId) overwrites.push({ id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages] });
-  if (key === 'community' || key === 'support') overwrites[0].allow.push(PermissionFlagsBits.SendMessages);
-  if (key === 'logs') { overwrites[0] = { id: e, deny: [PermissionFlagsBits.ViewChannel] }; overwrites.push(...[...support, ...admin].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
-  if (key === 'admin') { overwrites[0] = { id: e, deny: [PermissionFlagsBits.ViewChannel] }; overwrites.push(...[...owner, ...admin].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
-  if (key === 'experiments') { overwrites[0] = { id: e, deny: [PermissionFlagsBits.ViewChannel] }; overwrites.push(...[...admin, ...testers].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
+  const botAllow = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ManageMessages];
+  if (isVoice) botAllow.push(PermissionFlagsBits.Connect, PermissionFlagsBits.Speak);
+  if (botId) overwrites.push({ id: botId, allow: botAllow });
+  if (key === 'community' && !isVoice) overwrites[0].allow.push(PermissionFlagsBits.SendMessages);
+  if (key === 'community' && isVoice) overwrites[0].allow.push(PermissionFlagsBits.Connect, PermissionFlagsBits.Speak);
+  const supportAllow = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageMessages];
+  if (isVoice) supportAllow.push(PermissionFlagsBits.Connect, PermissionFlagsBits.Speak);
+  if (key === 'support') overwrites.push(...support.map(id => ({ id, allow: supportAllow })));
+  if (key === 'logs') overwrites.push(...[...support, ...admin].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] })));
+  if (key === 'admin') overwrites.push(...[...owner, ...admin].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, ...(isVoice ? [PermissionFlagsBits.Connect, PermissionFlagsBits.Speak] : [])] })));
+  if (key === 'experiments') overwrites.push(...[...admin, ...testers].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, ...(isVoice ? [PermissionFlagsBits.Connect, PermissionFlagsBits.Speak] : [])] })));
   if (key === 'info') overwrites.push(...admin.map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageMessages] })));
   return overwrites;
 }
@@ -186,9 +195,15 @@ async function execute(guild, actor, currentChannelId) {
       createdCategories++; categories.set(definition.key, category);
       for (const name of definition.channels) {
         try {
-          await withRateLimitRetry(() => guild.channels.create({ name, type: ChannelType.GuildText, parent: category.id, permissionOverwrites: permissionsForCategory(guild, definition.key, createdRolesByKey) }));
+          await withRateLimitRetry(() => guild.channels.create({ name, type: ChannelType.GuildText, parent: category.id, permissionOverwrites: permissionsForCategory(guild, definition.key, createdRolesByKey, name, false) }));
           createdChannels++;
         } catch (error) { failures.push(`إنشاء روم ${name}: ${error.message}`); }
+      }
+      for (const name of definition.voiceChannels || []) {
+        try {
+          await withRateLimitRetry(() => guild.channels.create({ name, type: ChannelType.GuildVoice, parent: category.id, permissionOverwrites: permissionsForCategory(guild, definition.key, createdRolesByKey, name, true) }));
+          createdChannels++;
+        } catch (error) { failures.push(`إنشاء روم صوتي ${name}: ${error.message}`); }
       }
     } catch (error) { failures.push(`إنشاء كاتوقوري ${definition.name}: ${error.message}`); }
   }
