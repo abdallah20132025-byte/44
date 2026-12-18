@@ -251,7 +251,10 @@ async function execute(guild, actor, currentChannelId, progress = () => {}) {
     botMember = await guild.members.fetchMe().catch(() => botMember);
   }
   const preflightFailures = preflightSetup(guild, botMember);
-  if (preflightFailures.length) return { deletedChannels: 0, deletedRoles: 0, createdCategories: 0, createdChannels: 0, createdRoles: 0, failures: preflightFailures };
+  // Do not abort the whole rebuild because one permission is missing. Discord
+  // may still allow the other operation family (channels or roles), and each
+  // failed request below is recorded with its exact Discord error.
+  failures.push(...preflightFailures);
   const cancelled = () => cancelRequests.has(guild.id);
   let deletedChannels = 0; let deletedRoles = 0; let createdCategories = 0; let createdChannels = 0; let createdRoles = 0;
   const createdRolesByKey = new Map();
