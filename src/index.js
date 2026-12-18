@@ -43,6 +43,8 @@ adminSuite.startDashboard(client);
 dashboardApi.startExternalApi(client);
 const OWNER_IDS = (process.env.OWNER_IDS || '').split(',').map(x=>x.trim()).filter(Boolean);
 const SUPPORT_GUILD_ID = '1553488665941115052';
+const COMMANDS_PANEL_IMAGE = 'https://raw.githubusercontent.com/abdallah20132025-byte/44/main/assets/commands-panel.png';
+const TICKETS_PANEL_IMAGE = 'https://raw.githubusercontent.com/abdallah20132025-byte/44/main/assets/ticket-panel.png';
 const SUPPORT_ROLE_NAMES = ['🎫・مدير التذاكر','🎟️・مسؤول التذاكر','💬・فريق الدعم','🆘・الدعم الفني','🤝・مساعد الدعم','🛡️・الإدارة العليا','⚙️・مدير السيرفر','🔧・مساعد المدير','📋・رئيس الإدارة','🧰・الإداري','🔨・المشرف العام','🔧・المشرف','🛡️・مراقب الدردشة','🔇・مسؤول العقوبات'];
 const ticketLocks = new Map();
 const securitySetupDrafts = new Map();
@@ -277,7 +279,7 @@ function helpEmbeds(category='all'){
   for(const key of selected){
     const meta=HELP_CATEGORIES[key], entries=commands.filter(c=>c.name!=='help'&&commandCategory(c.name)===key).map(c=>({name:`/${c.name}`,value:c.description||'—'}));
     if(!entries.length) continue;
-    for(let n=0;n<entries.length;n+=25) embeds.push(new EmbedBuilder().setColor(BOT_COLOR).setTitle(`${BOT_NAME} • ${meta.label}`).setDescription(BOT_TAGLINE).addFields(entries.slice(n,n+25)).setFooter({text:SUPPORT_URL?`الدعم: ${SUPPORT_URL}`:'استخدم /help category لاختيار قسم محدد'}));
+    for(let n=0;n<entries.length;n+=25) embeds.push(new EmbedBuilder().setColor(BOT_COLOR).setTitle(`${BOT_NAME} • ${meta.label}`).setDescription(BOT_TAGLINE).setImage(COMMANDS_PANEL_IMAGE).addFields(entries.slice(n,n+25)).setFooter({text:SUPPORT_URL?`الدعم: ${SUPPORT_URL}`:'استخدم /help category لاختيار قسم محدد'}));
   }
   return embeds.length?embeds:[new EmbedBuilder().setColor('#5865F2').setTitle(`${BOT_NAME} • دليل الأوامر`).setDescription('لا توجد أوامر متاحة في هذا القسم حاليًا.')];
 }
@@ -290,7 +292,7 @@ function helpEmbeds(category='all'){
  function isStaff(member, settings){ return !!member && (member.permissions.has(PermissionFlagsBits.ManageChannels) || supportTicketRoles(member.guild,settings).some(id=>member.roles.cache.has(id)) || OWNER_IDS.includes(member.id)); }
 function requireAdmin(i){ return i.inGuild() && (!!i.memberPermissions?.has(PermissionFlagsBits.Administrator) || OWNER_IDS.includes(i.user.id)); }
 function hasBotPermissions(guild){ const me=guild.members.me; return !!me && me.permissions.has([PermissionFlagsBits.ViewChannel,PermissionFlagsBits.SendMessages,PermissionFlagsBits.EmbedLinks,PermissionFlagsBits.AttachFiles,PermissionFlagsBits.ManageChannels,PermissionFlagsBits.ManageMessages,PermissionFlagsBits.ReadMessageHistory]); }
-function panelEmbed(settings, guild){ const e=new EmbedBuilder().setColor(/^#[0-9A-F]{6}$/i.test(settings.panel_color||'')?settings.panel_color:'#8e44ad').setTitle(String(settings.panel_title || 'الدعم الفني').slice(0,256)).setDescription(String(settings.panel_description || DEFAULT_DESCRIPTION).slice(0,4096)).setFooter({text:String(guild.name).slice(0,2048)}).setTimestamp(); if(settings.panel_image) e.setImage(settings.panel_image); return e; }
+ function panelEmbed(settings, guild){ const e=new EmbedBuilder().setColor(/^#[0-9A-F]{6}$/i.test(settings.panel_color||'')?settings.panel_color:'#8e44ad').setTitle(String(settings.panel_title || 'الدعم الفني').slice(0,256)).setDescription(String(settings.panel_description || DEFAULT_DESCRIPTION).slice(0,4096)).setFooter({text:String(guild.name).slice(0,2048)}).setTimestamp(); const image=settings.panel_image || (guild.id===SUPPORT_GUILD_ID?TICKETS_PANEL_IMAGE:null); if(image) e.setImage(image); return e; }
 function categoryMenu(categories){ const safe=categories.filter(c=>c.category_key && c.label).slice(0,25); return new StringSelectMenuBuilder().setCustomId('ticket_create').setPlaceholder('اختر نوع التكت من هنا').addOptions(safe.map(c=>new StringSelectMenuOptionBuilder().setLabel(String(c.label).slice(0,100)).setDescription(String(c.description||'').slice(0,100)).setValue(String(c.category_key).slice(0,100)).setEmoji(c.emoji || '🎫'))); }
 function ticketButtons(claimed=false){
   return [
