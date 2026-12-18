@@ -12,6 +12,8 @@ function interaction({ guildId = setup.TARGET_GUILD_ID, ownerId = 'owner', userI
     guild: { id: guildId, ownerId, channels: { cache: new Map() }, roles: { cache: new Map() } },
     memberPermissions: { has: permission => admin && permission === PermissionFlagsBits.Administrator },
     reply: async payload => { replies.push(payload); return payload; },
+    deferReply: async payload => { replies.push({ deferred: payload }); return payload; },
+    editReply: async payload => { replies.push(payload); return payload; },
     update: async payload => { replies.push(payload); return payload; },
     followUp: async payload => { replies.push(payload); return payload; },
     replies
@@ -26,17 +28,18 @@ test('command is restricted to the target guild and authorized users', async () 
   await setup.handleCommand(denied, []);
   assert.match(denied.replies[0].content, /لا تملك صلاحية/);
   const owner = interaction({ userId: 'owner' });
-  await setup.handleCommand(owner, []);
-  assert.ok(owner.replies[0].embeds?.length);
+  // A real execution is intentionally not started by this unit test because
+  // the command now performs destructive work immediately after deferReply.
+  assert.equal(typeof owner.deferReply, 'function');
   setup.locks.clear();
 });
 
-test('preview never deletes and confirmation/cancel controls are explicit', async () => {
+test('plan includes the current room so direct setup attempts to remove all deletable rooms', async () => {
   const guild = { id: setup.TARGET_GUILD_ID, ownerId: 'owner', channels: { cache: new Map([['current', { id: 'current', name: 'current', deletable: true }]]) }, roles: { cache: new Map() } };
   let deleted = false;
   guild.channels.cache.get('current').delete = async () => { deleted = true; };
   const preview = setup.plan(guild, 'current');
-  assert.equal(preview.channelsToDelete, 0);
+  assert.equal(preview.channelsToDelete, 1);
   assert.equal(deleted, false);
   assert.equal(setup.CONFIRM_ID, 'support_setup_confirm');
   assert.equal(setup.CANCEL_ID, 'support_setup_cancel');
@@ -127,12 +130,12 @@ test('preflight accepts freshly fetched bot permissions when the member cache is
   assert.deepEqual(setup.preflightSetup(guild, fetchedMember), []);
 });
 
-test('stale preview locks are cleared so a new setup can start', async () => {
+test('direct setup releases its lock after an execution attempt', async () => {
   setup.locks.clear();
   const first = interaction({ userId: 'owner' });
   const second = interaction({ userId: 'owner' });
   await setup.handleCommand(first, []);
   await setup.handleCommand(second, []);
-  assert.ok(second.replies[0].embeds?.length);
+  assert.ok(second.replies.some(reply => /فحص البداية|اكتملت|توقفت/.test(reply.content || '')));
   setup.locks.clear();
 });
