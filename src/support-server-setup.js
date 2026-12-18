@@ -33,6 +33,30 @@ const roleDefinitions = [
   ['🆕・عضو جديد', 'new-member'], ['🤖・البوتات', 'bots'], ['🔇・ممنوع من التحدث', 'muted'], ['🚫・موقوف', 'suspended']
 ];
 
+const roleColors = {
+  owner: '#F1C40F', 'deputy-owner': '#FFD700', 'co-founder': '#E67E22', 'senior-admin': '#E74C3C',
+  'server-manager': '#C0392B', 'assistant-manager': '#D35400', 'head-admin': '#992D22', administrator: '#E91E63',
+  'head-moderator': '#9B59B6', moderator: '#8E44AD', 'chat-moderator': '#71368A', 'discipline-manager': '#5B2C6F',
+  'ticket-manager': '#3498DB', 'ticket-agent': '#2980B9', 'support-team': '#1ABC9C', 'technical-support': '#16A085',
+  'support-assistant': '#2ECC71', 'lead-tester': '#00B0F4', tester: '#00A8FC', 'tested-member': '#5865F2', 'bug-hunter': '#7289DA',
+  'suggestions-team': '#2ECC71', 'announcements-team': '#F39C12', designer: '#E91E63', 'content-creator': '#E91E63',
+  'media-team': '#E67E22', partner: '#95A5A6', booster: '#FF73FA', 'vip-member': '#9B59B6', 'active-member': '#3498DB',
+  'events-member': '#F1C40F', winner: '#F1C40F', member: '#95A5A6', 'new-member': '#7F8C8D', bots: '#5865F2', muted: '#2F3136', suspended: '#000000'
+};
+
+function rolePermissions(key) {
+  const management = [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages];
+  const moderation = [...management, PermissionFlagsBits.ModerateMembers, PermissionFlagsBits.KickMembers, PermissionFlagsBits.BanMembers, PermissionFlagsBits.ViewAuditLog];
+  const senior = [...moderation, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageWebhooks, PermissionFlagsBits.ManageGuild];
+  if (['owner', 'deputy-owner', 'co-founder', 'senior-admin'].includes(key)) return senior;
+  if (['server-manager', 'assistant-manager', 'head-admin', 'administrator'].includes(key)) return [...moderation, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageRoles, PermissionFlagsBits.ManageGuild];
+  if (['head-moderator', 'moderator', 'chat-moderator', 'discipline-manager'].includes(key)) return moderation;
+  if (['ticket-manager', 'ticket-agent', 'support-team', 'technical-support', 'support-assistant'].includes(key)) return [...management, PermissionFlagsBits.ManageChannels];
+  if (['lead-tester', 'tester', 'tested-member', 'bug-hunter', 'suggestions-team', 'announcements-team', 'designer', 'content-creator', 'media-team'].includes(key)) return [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AddReactions, PermissionFlagsBits.UseApplicationCommands];
+  if (['member', 'new-member', 'active-member', 'vip-member', 'booster', 'partner', 'events-member', 'winner'].includes(key)) return [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.AddReactions, PermissionFlagsBits.Connect, PermissionFlagsBits.Speak, PermissionFlagsBits.UseApplicationCommands];
+  return [];
+}
+
 const categoryDefinitions = [
   { name: '📌・معلومات-السيرفر', key: 'info', channels: ['👋・الترحيب', '📜・القوانين', '📢・الإعلانات', '🧾・التحديثات', '🔗・روابط-مهمة', '🆘・مساعدة-السيرفر'] },
   { name: '💬・المجتمع', key: 'community', channels: ['💬・الدردشة-العامة', '🤖・أوامر-البوت', '💡・الاقتراحات', '🐛・بلاغات-الأخطاء', '❓・الأسئلة-الشائعة', '🎉・الفعاليات', '📸・مشاركة-المحتوى'] },
@@ -104,11 +128,12 @@ function permissionsForCategory(guild, key, roles) {
   const owner = ['owner', 'deputy-owner'].map(k => roleId(roles, k)).filter(Boolean);
   const testers = ['lead-tester', 'tester', 'tested-member', 'bug-hunter'].map(k => roleId(roles, k)).filter(Boolean);
   const overwrites = [{ id: e, allow: [PermissionFlagsBits.ViewChannel] }];
-  if (key === 'community') overwrites[0].allow.push(PermissionFlagsBits.SendMessages);
-  if (key === 'support') overwrites.push(...support.map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageMessages] })));
-  if (key === 'logs') overwrites.push(...[...support, ...admin].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory] })));
+  const botId = guild.members?.me?.id;
+  if (botId) overwrites.push({ id: botId, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.EmbedLinks, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages] });
+  if (key === 'community' || key === 'support') overwrites[0].allow.push(PermissionFlagsBits.SendMessages);
+  if (key === 'logs') { overwrites[0] = { id: e, deny: [PermissionFlagsBits.ViewChannel] }; overwrites.push(...[...support, ...admin].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
   if (key === 'admin') { overwrites[0] = { id: e, deny: [PermissionFlagsBits.ViewChannel] }; overwrites.push(...[...owner, ...admin].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
-  if (key === 'experiments') { overwrites.push(...[...admin, ...testers].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
+  if (key === 'experiments') { overwrites[0] = { id: e, deny: [PermissionFlagsBits.ViewChannel] }; overwrites.push(...[...admin, ...testers].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
   if (key === 'info') overwrites.push(...admin.map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageMessages] })));
   return overwrites;
 }
@@ -128,7 +153,7 @@ async function execute(guild, actor, currentChannelId) {
   let deletedChannels = 0; let deletedRoles = 0; let createdCategories = 0; let createdChannels = 0; let createdRoles = 0;
   const createdRolesByKey = new Map();
   for (const [name, key] of roleDefinitions.slice().reverse()) {
-    try { const role = await withRateLimitRetry(() => guild.roles.create({ name, permissions: [], reason: `Support server rebuild by ${actor.id}` })); createdRoles++; createdRolesByKey.set(key, role); }
+    try { const role = await withRateLimitRetry(() => guild.roles.create({ name, color: roleColors[key] || '#95A5A6', permissions: rolePermissions(key), reason: `Support server rebuild by ${actor.id}` })); createdRoles++; createdRolesByKey.set(key, role); }
     catch (error) { failures.push(`رتبة ${name}: ${error.message}`); }
   }
   for (const channel of data.deletableChannels) {
@@ -197,4 +222,4 @@ async function handleButton(interaction, ownerIds = []) {
   catch (error) { releaseLock(interaction.guildId); return interaction.followUp({ content: `❌ توقفت العملية بسبب خطأ غير متوقع: ${error.message}`, ephemeral: true }); }
 }
 
-module.exports = { TARGET_GUILD_ID, COMMAND_NAME, command, categoryDefinitions, roleDefinitions, plan, isAuthorized, handleCommand, handleButton, execute, CONFIRM_ID, CANCEL_ID, locks };
+module.exports = { TARGET_GUILD_ID, COMMAND_NAME, command, categoryDefinitions, roleDefinitions, roleColors, rolePermissions, permissionsForCategory, plan, isAuthorized, handleCommand, handleButton, execute, CONFIRM_ID, CANCEL_ID, locks };

@@ -69,6 +69,28 @@ test('role definitions are ordered from highest to lowest with suspended near th
   assert.equal(setup.roleDefinitions.at(-1)[0], '🚫・موقوف');
 });
 
+test('roles have distinct hierarchy colors and no created role receives Administrator', () => {
+  assert.equal(setup.roleColors.owner, '#F1C40F');
+  assert.equal(setup.roleColors.suspended, '#000000');
+  assert.equal(setup.rolePermissions('owner').includes(PermissionFlagsBits.Administrator), false);
+  assert.equal(setup.rolePermissions('support-team').includes(PermissionFlagsBits.ManageChannels), true);
+  assert.equal(setup.rolePermissions('member').includes(PermissionFlagsBits.BanMembers), false);
+  assert.equal(setup.rolePermissions('muted').length, 0);
+});
+
+test('restricted categories deny everyone while explicitly allowing the bot', () => {
+  const roles = new Map([
+    ['support-team', { id: 'support' }], ['technical-support', { id: 'tech' }], ['ticket-manager', { id: 'tickets' }], ['ticket-agent', { id: 'agent' }],
+    ['senior-admin', { id: 'senior' }], ['administrator', { id: 'admin' }], ['owner', { id: 'owner-role' }], ['lead-tester', { id: 'lead-tester' }], ['tester', { id: 'tester' }]
+  ]);
+  const guild = { id: 'guild', roles: { everyone: { id: 'guild' } }, members: { me: { id: 'bot' } } };
+  for (const key of ['logs', 'admin', 'experiments']) {
+    const overwrites = setup.permissionsForCategory(guild, key, roles);
+    assert.deepEqual(overwrites.find(overwrite => overwrite.id === 'guild').deny, [PermissionFlagsBits.ViewChannel]);
+    assert.deepEqual(overwrites.find(overwrite => overwrite.id === 'bot').allow.slice(0, 2), [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages]);
+  }
+});
+
 test('same guild cannot start a second preview while the first operation is locked', async () => {
   setup.locks.clear();
   const first = interaction({ userId: 'owner' });
