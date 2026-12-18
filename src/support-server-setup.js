@@ -316,6 +316,7 @@ async function handleButton(interaction, ownerIds = []) {
   activeExecutions.add(interaction.guildId);
   try {
     await interaction.update({ content: '⏳ بدأ التنفيذ بعد التأكيد. سيتم تسجيل الإخفاقات ومتابعة العمليات الممكنة.', embeds: [], components: [] });
+    await interaction.followUp({ content: '🔄 تم استلام التأكيد. جارٍ الآن إنشاء الرتب وترتيبها ثم إنشاء الكاتوقوري والرومات وتدقيق الصلاحيات. ستظهر النتيجة النهائية بعد اكتمال التحقق.', ephemeral: true }).catch(() => {});
     const result = await execute(interaction.guild, interaction.user, interaction.channelId);
     return interaction.followUp({ content: `✅ اكتملت العملية. حُذفت ${result.deletedChannels} قناة و${result.deletedRoles} رتبة، وأُنشئت ${result.createdCategories} كاتوقوري و${result.createdChannels} روم و${result.createdRoles} رتبة.${result.failures.length ? `\n⚠️ إخفاقات مسجلة: ${result.failures.length}` : ''}`, ephemeral: true });
   } catch (error) {
