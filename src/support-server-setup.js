@@ -160,11 +160,15 @@ function withTimeout(fn, label = 'Discord request') {
 }
 
 async function withRateLimitRetry(fn, label = 'Discord request') {
-  try { return await withTimeout(fn, label); } catch (error) {
-    if (Number(error?.status || error?.code) !== 429) throw error;
-    const wait = Math.min(15000, Math.max(1000, Number(error?.retryAfter || error?.data?.retry_after || 1000)));
-    await new Promise(resolve => setTimeout(resolve, wait));
-    return withTimeout(fn, label);
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try { return await withTimeout(fn, label); } catch (error) {
+      if (Number(error?.status || error?.code) !== 429 || attempt === 3) throw error;
+      const rawRetryAfter = error?.retryAfter ?? error?.data?.retry_after ?? error?.rawError?.retry_after ?? 1000;
+      // Discord REST payloads use seconds while discord.js usually exposes ms.
+      const retryAfter = Number(rawRetryAfter);
+      const wait = Math.min(30000, Math.max(1000, retryAfter < 100 ? retryAfter * 1000 : retryAfter));
+      await new Promise(resolve => setTimeout(resolve, wait));
+    }
   }
 }
 
@@ -341,6 +345,7 @@ async function handleButton(interaction, ownerIds = []) {
     const result = await execute(interaction.guild, interaction.user, interaction.channelId, progress);
     return interaction.followUp({ content: `✅ اكتملت العملية. حُذفت ${result.deletedChannels} قناة و${result.deletedRoles} رتبة، وأُنشئت ${result.createdCategories} كاتوقوري و${result.createdChannels} روم و${result.createdRoles} رتبة.${result.failures.length ? `\n⚠️ إخفاقات مسجلة: ${result.failures.length}` : ''}`, ephemeral: true });
   } catch (error) {
+    console.error('[support-server-setup] execution failed:', error);
     return interaction.followUp({ content: `❌ توقفت العملية بسبب خطأ غير متوقع: ${error.message}`, ephemeral: true });
   } finally {
     activeExecutions.delete(interaction.guildId);
