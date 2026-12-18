@@ -113,12 +113,12 @@ test('support permissions expose only the ticket entry room publicly and protect
   assert.equal(voice.find(overwrite => overwrite.id === 'support').allow.includes(PermissionFlagsBits.Speak), true);
 });
 
-test('same guild cannot start a second preview while the first operation is locked', async () => {
+test('stale preview locks are cleared so a new setup can start', async () => {
   setup.locks.clear();
   const first = interaction({ userId: 'owner' });
   const second = interaction({ userId: 'owner' });
   await setup.handleCommand(first, []);
   await setup.handleCommand(second, []);
-  assert.match(second.replies[0].content, /عملية إعداد أخرى/);
+  assert.ok(second.replies[0].embeds?.length);
   setup.locks.clear();
 });

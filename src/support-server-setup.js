@@ -16,6 +16,7 @@ const CONFIRM_ID = 'support_setup_confirm';
 const CANCEL_ID = 'support_setup_cancel';
 const locks = new Set();
 const lockTimers = new Map();
+const activeExecutions = new Set();
 function releaseLock(guildId) { locks.delete(guildId); const timer = lockTimers.get(guildId); if (timer) clearTimeout(timer); lockTimers.delete(guildId); }
 
 const roleDefinitions = [
@@ -274,7 +275,12 @@ async function execute(guild, actor, currentChannelId) {
 async function handleCommand(interaction, ownerIds = []) {
   if (interaction.guildId !== TARGET_GUILD_ID) return interaction.reply({ content: '❌ هذا الأمر خاص بسيرفر الدعم المحدد فقط.', ephemeral: true });
   if (!isAuthorized(interaction, ownerIds)) return interaction.reply({ content: '❌ لا تملك صلاحية استخدام هذا الأمر.', ephemeral: true });
-  if (locks.has(interaction.guildId)) return interaction.reply({ content: '⏳ توجد عملية إعداد أخرى قيد التنفيذ. انتظر حتى تنتهي.', ephemeral: true });
+  if (locks.has(interaction.guildId)) {
+    if (activeExecutions.has(interaction.guildId)) return interaction.reply({ content: '⏳ توجد عملية إعداد أخرى قيد التنفيذ. انتظر حتى تنتهي.', ephemeral: true });
+    // A preview lock is not an active operation. Clear abandoned previews so
+    // a failed interaction, restart, or lost button cannot block setup forever.
+    releaseLock(interaction.guildId);
+  }
   const data = plan(interaction.guild, interaction.channelId);
   locks.add(interaction.guildId);
   lockTimers.set(interaction.guildId, setTimeout(() => releaseLock(interaction.guildId), 15 * 60 * 1000).unref());
@@ -286,9 +292,18 @@ async function handleButton(interaction, ownerIds = []) {
   if (![CONFIRM_ID, CANCEL_ID].includes(interaction.customId)) return false;
   if (interaction.guildId !== TARGET_GUILD_ID || !isAuthorized(interaction, ownerIds)) return interaction.reply({ content: '❌ لا تملك صلاحية هذه العملية.', ephemeral: true });
   if (interaction.customId === CANCEL_ID) { releaseLock(interaction.guildId); return interaction.update({ content: '✅ تم إلغاء العملية ولم يتم حذف أي شيء.', embeds: [], components: [] }); }
-  await interaction.update({ content: '⏳ بدأ التنفيذ بعد التأكيد. سيتم تسجيل الإخفاقات ومتابعة العمليات الممكنة.', embeds: [], components: [] });
-  try { const result = await execute(interaction.guild, interaction.user, interaction.channelId); releaseLock(interaction.guildId); return interaction.followUp({ content: `✅ اكتملت العملية. حُذفت ${result.deletedChannels} قناة و${result.deletedRoles} رتبة، وأُنشئت ${result.createdCategories} كاتوقوري و${result.createdChannels} روم و${result.createdRoles} رتبة.${result.failures.length ? `\n⚠️ إخفاقات مسجلة: ${result.failures.length}` : ''}`, ephemeral: true }); }
-  catch (error) { releaseLock(interaction.guildId); return interaction.followUp({ content: `❌ توقفت العملية بسبب خطأ غير متوقع: ${error.message}`, ephemeral: true }); }
+  if (activeExecutions.has(interaction.guildId)) return interaction.reply({ content: '⏳ توجد عملية إعداد أخرى قيد التنفيذ. انتظر حتى تنتهي.', ephemeral: true });
+  activeExecutions.add(interaction.guildId);
+  try {
+    await interaction.update({ content: '⏳ بدأ التنفيذ بعد التأكيد. سيتم تسجيل الإخفاقات ومتابعة العمليات الممكنة.', embeds: [], components: [] });
+    const result = await execute(interaction.guild, interaction.user, interaction.channelId);
+    return interaction.followUp({ content: `✅ اكتملت العملية. حُذفت ${result.deletedChannels} قناة و${result.deletedRoles} رتبة، وأُنشئت ${result.createdCategories} كاتوقوري و${result.createdChannels} روم و${result.createdRoles} رتبة.${result.failures.length ? `\n⚠️ إخفاقات مسجلة: ${result.failures.length}` : ''}`, ephemeral: true });
+  } catch (error) {
+    return interaction.followUp({ content: `❌ توقفت العملية بسبب خطأ غير متوقع: ${error.message}`, ephemeral: true });
+  } finally {
+    activeExecutions.delete(interaction.guildId);
+    releaseLock(interaction.guildId);
+  }
 }
 
 module.exports = { TARGET_GUILD_ID, COMMAND_NAME, command, categoryDefinitions, roleDefinitions, roleColors, rolePermissions, permissionsForCategory, verifySetup, plan, isAuthorized, handleCommand, handleButton, execute, CONFIRM_ID, CANCEL_ID, locks };
