@@ -1,0 +1,182 @@
+'use strict';
+
+const {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ChannelType,
+  EmbedBuilder,
+  PermissionFlagsBits,
+  SlashCommandBuilder
+} = require('discord.js');
+
+const TARGET_GUILD_ID = '1553488665941115052';
+const COMMAND_NAME = 'setup-support-server';
+const CONFIRM_ID = 'support_setup_confirm';
+const CANCEL_ID = 'support_setup_cancel';
+const locks = new Set();
+const lockTimers = new Map();
+function releaseLock(guildId) { locks.delete(guildId); const timer = lockTimers.get(guildId); if (timer) clearTimeout(timer); lockTimers.delete(guildId); }
+
+const roleDefinitions = [
+  ['👑・المالك', 'owner'], ['💎・نائب المالك', 'deputy-owner'], ['🏆・الشريك المؤسس', 'co-founder'],
+  ['🛡️・الإدارة العليا', 'senior-admin'], ['⚙️・مدير السيرفر', 'server-manager'], ['🔧・مساعد المدير', 'assistant-manager'],
+  ['📋・رئيس الإدارة', 'head-admin'], ['🧰・الإداري', 'administrator'], ['🔨・المشرف العام', 'head-moderator'],
+  ['🔧・المشرف', 'moderator'], ['🛡️・مراقب الدردشة', 'chat-moderator'], ['🔇・مسؤول العقوبات', 'discipline-manager'],
+  ['🎫・مدير التذاكر', 'ticket-manager'], ['🎟️・مسؤول التذاكر', 'ticket-agent'], ['💬・فريق الدعم', 'support-team'],
+  ['🆘・الدعم الفني', 'technical-support'], ['🤝・مساعد الدعم', 'support-assistant'], ['🧪・المجرب الرئيسي', 'lead-tester'],
+  ['🔬・مجرب', 'tester'], ['✅・عضو مجرب', 'tested-member'], ['🐛・باحث أخطاء', 'bug-hunter'],
+  ['💡・فريق الاقتراحات', 'suggestions-team'], ['📢・فريق الإعلانات', 'announcements-team'], ['🎨・مصمم', 'designer'],
+  ['📸・صانع المحتوى', 'content-creator'], ['🎥・فريق الإعلام', 'media-team'], ['🤝・شريك', 'partner'],
+  ['🌟・داعم', 'booster'], ['💠・عضو مميز', 'vip-member'], ['🏅・عضو نشط', 'active-member'],
+  ['🎉・عضو الفعاليات', 'events-member'], ['🎁・الفائز', 'winner'], ['👤・عضو', 'member'],
+  ['🆕・عضو جديد', 'new-member'], ['🤖・البوتات', 'bots'], ['🔇・ممنوع من التحدث', 'muted'], ['🚫・موقوف', 'suspended']
+];
+
+const categoryDefinitions = [
+  { name: '📌・معلومات-السيرفر', key: 'info', channels: ['👋・الترحيب', '📜・القوانين', '📢・الإعلانات', '🧾・التحديثات', '🔗・روابط-مهمة'] },
+  { name: '💬・المجتمع', key: 'community', channels: ['💬・الدردشة-العامة', '🤖・أوامر-البوت', '💡・الاقتراحات', '🐛・بلاغات-الأخطاء', '❓・الأسئلة-الشائعة'] },
+  { name: '🎫・الدعم-الفني', key: 'support', channels: ['🎟️・فتح-تذكرة', '🛠️・الدعم-الفني', '📂・التذاكر-المغلقة'] },
+  { name: '🗄️・السجلات', key: 'logs', channels: ['📋・سجل-التذاكر', '📝・سجل-الإدارة'] },
+  { name: '🔒・الإدارة', key: 'admin', channels: ['🔐・غرفة-الإدارة'] }
+];
+
+const command = new SlashCommandBuilder()
+  .setName(COMMAND_NAME)
+  .setDescription('معاينة ثم إعادة بناء بنية سيرفر الدعم المحدد فقط')
+  .setDefaultMemberPermissions(PermissionFlagsBits.Administrator);
+
+function isAuthorized(interaction, ownerIds = []) {
+  return interaction.guild?.ownerId === interaction.user?.id
+    || ownerIds.includes(interaction.user?.id)
+    || Boolean(interaction.memberPermissions?.has(PermissionFlagsBits.Administrator));
+}
+
+function isProtectedChannel(channel, currentChannelId) {
+  return channel.id === currentChannelId || channel.isThread?.() || channel.type === ChannelType.GuildCategory && channel.name === 'رسمي';
+}
+
+function plan(guild, currentChannelId) {
+  const channels = [...(guild.channels?.cache?.values?.() || [])];
+  const roles = [...(guild.roles?.cache?.values?.() || [])];
+  const deletableChannels = channels.filter(c => !isProtectedChannel(c, currentChannelId) && c.id !== guild.rulesChannelId && c.id !== guild.publicUpdatesChannelId && c.deletable !== false);
+  const botMember = guild.members?.me;
+  const botRoleId = botMember?.roles?.highest?.id;
+  const deletableRoles = roles.filter(r => r.id !== guild.id && !r.managed && r.id !== botRoleId && (!botMember?.roles?.highest || r.position < botMember.roles.highest.position));
+  return {
+    channelsToDelete: deletableChannels.length,
+    rolesToDelete: deletableRoles.length,
+    categories: categoryDefinitions.map(c => c.name),
+    channels: categoryDefinitions.flatMap(c => c.channels),
+    roles: roleDefinitions.map(([name]) => name),
+    deletableChannels,
+    deletableRoles
+  };
+}
+
+function previewEmbed(guild, data) {
+  return new EmbedBuilder().setColor('#ed4245').setTitle('⚠️ معاينة حذف وإعادة بناء السيرفر')
+    .setDescription('هذه العملية ستحذف بنية السيرفر القابلة للحذف ثم تنشئ البنية الجديدة. لا يمكن التراجع عنها بسهولة، ولن يبدأ أي حذف قبل التأكيد.')
+    .addFields(
+      { name: 'الحذف المخطط', value: `الرومات: **${data.channelsToDelete}**\nالرتب: **${data.rolesToDelete}**`, inline: true },
+      { name: 'الكاتوقوري الجديدة', value: data.categories.join('\n').slice(0, 1024) },
+      { name: 'الرومات الجديدة', value: data.channels.join('\n').slice(0, 1024) },
+      { name: 'الرتب الجديدة', value: data.roles.join('\n').slice(0, 1024) },
+      { name: 'الصلاحيات', value: '@everyone مشاهدة فقط في المعلومات والسجلات والإدارة حسب الحاجة؛ المجتمع للكتابة؛ فريق الدعم لإدارة التذاكر؛ لا توجد رتبة جديدة بصلاحية Administrator.' },
+      { name: 'تنبيه أمني', value: 'سيتم استثناء @everyone والرتب المدارة ورتبة البوت والرتب الأعلى/المساوية له والقنوات المحمية أو غير القابلة للحذف. ستُسجل الإخفاقات ويستمر التنفيذ.' }
+    ).setFooter({ text: `السيرفر: ${String(guild.name).slice(0, 180)}` }).setTimestamp();
+}
+
+function buttons() {
+  return [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(CONFIRM_ID).setLabel('تأكيد حذف وإعادة بناء السيرفر').setStyle(ButtonStyle.Danger),
+    new ButtonBuilder().setCustomId(CANCEL_ID).setLabel('إلغاء العملية').setStyle(ButtonStyle.Secondary)
+  )];
+}
+
+function everyone(guild) { return guild.roles.everyone || { id: guild.id }; }
+function roleId(roles, key) { return roles.get(key)?.id; }
+function permissionsForCategory(guild, key, roles) {
+  const e = everyone(guild).id;
+  const support = [roleId(roles, 'support-team'), roleId(roles, 'technical-support'), roleId(roles, 'ticket-manager'), roleId(roles, 'ticket-agent')].filter(Boolean);
+  const admin = ['senior-admin', 'server-manager', 'head-admin', 'administrator'].map(k => roleId(roles, k)).filter(Boolean);
+  const owner = ['owner', 'deputy-owner'].map(k => roleId(roles, k)).filter(Boolean);
+  const overwrites = [{ id: e, allow: [PermissionFlagsBits.ViewChannel] }];
+  if (key === 'community') overwrites[0].allow.push(PermissionFlagsBits.SendMessages);
+  if (key === 'support') overwrites.push(...support.map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageChannels, PermissionFlagsBits.ManageMessages] })));
+  if (key === 'logs') overwrites.push(...[...support, ...admin].map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.ReadMessageHistory] })));
+  if (key === 'admin') { overwrites[0] = { id: e, deny: [PermissionFlagsBits.ViewChannel] }; overwrites.push(...owner.map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory] }))); }
+  if (key === 'info') overwrites.push(...admin.map(id => ({ id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ManageMessages] })));
+  return overwrites;
+}
+
+async function withRateLimitRetry(fn) {
+  try { return await fn(); } catch (error) {
+    if (Number(error?.status || error?.code) !== 429) throw error;
+    const wait = Math.min(15000, Math.max(1000, Number(error?.retryAfter || error?.data?.retry_after || 1000)));
+    await new Promise(resolve => setTimeout(resolve, wait));
+    return fn();
+  }
+}
+
+async function execute(guild, actor, currentChannelId) {
+  const data = plan(guild, currentChannelId);
+  const failures = [];
+  let deletedChannels = 0; let deletedRoles = 0; let createdCategories = 0; let createdChannels = 0; let createdRoles = 0;
+  const createdRolesByKey = new Map();
+  for (const [name, key] of roleDefinitions.slice().reverse()) {
+    try { const role = await withRateLimitRetry(() => guild.roles.create({ name, permissions: [], reason: `Support server rebuild by ${actor.id}` })); createdRoles++; createdRolesByKey.set(key, role); }
+    catch (error) { failures.push(`رتبة ${name}: ${error.message}`); }
+  }
+  for (const channel of data.deletableChannels) {
+    try { await withRateLimitRetry(() => channel.delete(`Support server rebuild by ${actor.id}`)); deletedChannels++; }
+    catch (error) { failures.push(`حذف روم ${channel.name}: ${error.message}`); }
+  }
+  for (const role of data.deletableRoles) {
+    try { await withRateLimitRetry(() => role.delete(`Support server rebuild by ${actor.id}`)); deletedRoles++; }
+    catch (error) { failures.push(`حذف رتبة ${role.name}: ${error.message}`); }
+  }
+  const categories = new Map();
+  for (const definition of categoryDefinitions) {
+    try {
+      const category = await withRateLimitRetry(() => guild.channels.create({ name: definition.name, type: ChannelType.GuildCategory, permissionOverwrites: permissionsForCategory(guild, definition.key, createdRolesByKey) }));
+      createdCategories++; categories.set(definition.key, category);
+      for (const name of definition.channels) {
+        try {
+          await withRateLimitRetry(() => guild.channels.create({ name, type: ChannelType.GuildText, parent: category.id, permissionOverwrites: permissionsForCategory(guild, definition.key, createdRolesByKey) }));
+          createdChannels++;
+        } catch (error) { failures.push(`إنشاء روم ${name}: ${error.message}`); }
+      }
+    } catch (error) { failures.push(`إنشاء كاتوقوري ${definition.name}: ${error.message}`); }
+  }
+  const logCategory = categories.get('logs');
+  let logChannel = [...(guild.channels?.cache?.values?.() || [])].find(c => c.name === '📝・سجل-الإدارة' && c.isTextBased?.());
+  if (!logChannel && logCategory) {
+    try { logChannel = await guild.channels.create({ name: '📝・سجل-الإدارة', type: ChannelType.GuildText, parent: logCategory.id, permissionOverwrites: permissionsForCategory(guild, 'logs', createdRolesByKey) }); createdChannels++; } catch (error) { failures.push(`إنشاء روم سجل الإدارة: ${error.message}`); }
+  }
+  const report = `**تقرير إعادة بناء السيرفر**\nالمنفذ: <@${actor.id}>\nوقت التنفيذ: ${new Date().toLocaleString('ar')}\nالرومات المحذوفة: ${deletedChannels}\nالرتب المحذوفة: ${deletedRoles}\nالكاتوقوري الجديدة: ${createdCategories}\nالرومات الجديدة: ${createdChannels}\nالرتب الجديدة: ${createdRoles}\nالعمليات الفاشلة: ${failures.length ? failures.slice(0, 30).join('\n') : 'لا توجد'}`;
+  if (logChannel?.send) await logChannel.send({ content: report, allowedMentions: { parse: [] } }).catch(error => failures.push(`إرسال تقرير السجل: ${error.message}`));
+  return { deletedChannels, deletedRoles, createdCategories, createdChannels, createdRoles, failures };
+}
+
+async function handleCommand(interaction, ownerIds = []) {
+  if (interaction.guildId !== TARGET_GUILD_ID) return interaction.reply({ content: '❌ هذا الأمر خاص بسيرفر الدعم المحدد فقط.', ephemeral: true });
+  if (!isAuthorized(interaction, ownerIds)) return interaction.reply({ content: '❌ لا تملك صلاحية استخدام هذا الأمر.', ephemeral: true });
+  if (locks.has(interaction.guildId)) return interaction.reply({ content: '⏳ توجد عملية إعداد أخرى قيد التنفيذ. انتظر حتى تنتهي.', ephemeral: true });
+  const data = plan(interaction.guild, interaction.channelId);
+  locks.add(interaction.guildId);
+  lockTimers.set(interaction.guildId, setTimeout(() => releaseLock(interaction.guildId), 15 * 60 * 1000).unref());
+  try { return await interaction.reply({ embeds: [previewEmbed(interaction.guild, data)], components: buttons(), ephemeral: true }); }
+  catch (error) { releaseLock(interaction.guildId); throw error; }
+}
+
+async function handleButton(interaction, ownerIds = []) {
+  if (![CONFIRM_ID, CANCEL_ID].includes(interaction.customId)) return false;
+  if (interaction.guildId !== TARGET_GUILD_ID || !isAuthorized(interaction, ownerIds)) return interaction.reply({ content: '❌ لا تملك صلاحية هذه العملية.', ephemeral: true });
+  if (interaction.customId === CANCEL_ID) { releaseLock(interaction.guildId); return interaction.update({ content: '✅ تم إلغاء العملية ولم يتم حذف أي شيء.', embeds: [], components: [] }); }
+  await interaction.update({ content: '⏳ بدأ التنفيذ بعد التأكيد. سيتم تسجيل الإخفاقات ومتابعة العمليات الممكنة.', embeds: [], components: [] });
+  try { const result = await execute(interaction.guild, interaction.user, interaction.channelId); releaseLock(interaction.guildId); return interaction.followUp({ content: `✅ اكتملت العملية. حُذفت ${result.deletedChannels} قناة و${result.deletedRoles} رتبة، وأُنشئت ${result.createdCategories} كاتوقوري و${result.createdChannels} روم و${result.createdRoles} رتبة.${result.failures.length ? `\n⚠️ إخفاقات مسجلة: ${result.failures.length}` : ''}`, ephemeral: true }); }
+  catch (error) { releaseLock(interaction.guildId); return interaction.followUp({ content: `❌ توقفت العملية بسبب خطأ غير متوقع: ${error.message}`, ephemeral: true }); }
+}
+
+module.exports = { TARGET_GUILD_ID, COMMAND_NAME, command, categoryDefinitions, roleDefinitions, plan, isAuthorized, handleCommand, handleButton, execute, CONFIRM_ID, CANCEL_ID, locks };
