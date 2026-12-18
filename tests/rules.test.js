@@ -28,3 +28,16 @@ test('rules settings persist custom presentation safely', () => {
   assert.equal(s.title, 'قوانين جديدة');
   assert.equal(s.color, '#F97316');
 });
+
+test('support guild receives specialized rules without changing other guild defaults', () => {
+  const db = new Database(':memory:');
+  rules.ensureSchema(db);
+  rules.seedDefaults(db, '1553488665941115052');
+  rules.seedDefaults(db, 'another-guild');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM rules_categories WHERE guild_id=?').get('1553488665941115052').n, 5);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM rules_entries WHERE guild_id=?').get('1553488665941115052').n, 15);
+  assert.equal(db.prepare('SELECT title FROM rules_settings WHERE guild_id=?').get('1553488665941115052').title, 'قوانين الدعم الفني | Support Rules');
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM rules_categories WHERE guild_id=?').get('another-guild').n, 4);
+  assert.equal(db.prepare('SELECT COUNT(*) AS n FROM rules_entries WHERE guild_id=?').get('another-guild').n, 6);
+  db.close();
+});

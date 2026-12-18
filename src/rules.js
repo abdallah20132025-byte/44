@@ -23,6 +23,31 @@ const DEFAULT_RULES = [
   ['voice', 'احترام المتحدثين', 'يُمنع رفع الأصوات أو تشغيل أصوات مزعجة أو تسجيل الآخرين دون إذنهم.', 0],
   ['punishments', 'التدرج في العقوبات', 'تُحدد العقوبة بحسب نوع المخالفة وتكرارها، ويحق للإدارة تشديدها عند الضرورة.', 0],
 ];
+const SUPPORT_GUILD_ID = '1553488665941115052';
+const SUPPORT_CATEGORIES = [
+  ['support-core', 'الهوية والاحترام', 'أساسيات التعامل داخل مجتمع الدعم الفني', '🛡️', 0],
+  ['support-tickets', 'نظام التذاكر', 'ضوابط فتح التذاكر والتعاون مع فريق الدعم', '🎫', 1],
+  ['support-security', 'الأمان والخصوصية', 'حماية الحسابات والبيانات والروابط', '🔐', 2],
+  ['support-content', 'المحتوى والمشاركة', 'ضوابط الملفات والروابط والاقتراحات', '📚', 3],
+  ['support-staff', 'الإدارة والعقوبات', 'الصلاحيات والتصعيد والعقوبات', '⚖️', 4],
+];
+const SUPPORT_RULES = [
+  ['support-core', 'الاحترام خط أحمر', 'يُمنع السب أو التنمر أو العنصرية أو الاستفزاز أو التقليل من أي عضو أو من فريق الدعم. الاختلاف يُناقش بأدب.', 0],
+  ['support-core', 'التزم بموضوع السيرفر', 'هذا السيرفر مخصص للدعم الفني والمساعدة. يمنع تحويل القنوات إلى دردشة عشوائية أو نشر محتوى لا علاقة له بالمجتمع.', 1],
+  ['support-tickets', 'تذكرة واحدة لكل مشكلة', 'افتح تذكرة واحدة للمشكلة نفسها، ولا تكرر التذاكر أو ترفعها بالمنشن. التكرار قد يؤدي إلى إغلاق التذاكر المكررة.', 0],
+  ['support-tickets', 'اكتب التفاصيل بوضوح', 'اذكر المشكلة والخطوات التي سببتها ورسالة الخطأ وصورة أو سجلًا عند الحاجة. لا ترسل كلمات مختصرة مثل «مشكلة» فقط.', 1],
+  ['support-tickets', 'لا تطلب صلاحيات أو تجاوزات', 'يُمنع طلب رتبة أو صلاحية إدارية أو تجاوز نظام الحماية داخل التذكرة. الطلبات الاستثنائية تُرفع للإدارة فقط.', 2],
+  ['support-tickets', 'احترم وقت فريق الدعم', 'لا تضغط على أعضاء الفريق ولا تكرر الرسائل. إذا لم تُحل المشكلة، استخدم الرد داخل التذكرة لطلب التصعيد.', 3],
+  ['support-security', 'ممنوع نشر الأسرار', 'لا ترسل كلمات المرور أو رموز التحقق أو مفاتيح API أو التوكنات أو بيانات الدفع داخل التذاكر أو القنوات.', 0],
+  ['support-security', 'تحقق من الروابط والملفات', 'يُمنع نشر ملفات مجهولة أو روابط مختصرة مشبوهة أو أدوات سرقة الحسابات أو البرمجيات الضارة. أي رابط مشكوك فيه يُحذف ويُبلغ عنه.', 1],
+  ['support-security', 'حماية الخصوصية', 'يُمنع نشر معلومات شخصية أو محادثات خاصة أو صور أعضاء دون موافقتهم. احذف البيانات الحساسة من لقطات الشاشة قبل إرسالها.', 2],
+  ['support-content', 'المحتوى الممنوع', 'يُمنع المحتوى الإباحي أو العنيف أو الكراهية أو الاحتيال أو القرصنة أو انتهاك حقوق الملكية الفكرية.', 0],
+  ['support-content', 'منع الإزعاج والمنشنات', 'يُمنع السبام والتكرار والمنشن الجماعي واستغلال الأوامر أو البوتات لإزعاج الأعضاء.', 1],
+  ['support-content', 'الإعلانات بموافقة فقط', 'يُمنع الإعلان عن سيرفرات أو خدمات أو حسابات أو روابط خارجية دون موافقة الإدارة المسبقة.', 2],
+  ['support-staff', 'قرارات الإدارة ملزمة', 'تُحترم توجيهات الإدارة وفريق الدعم ما دامت ضمن النظام. يمكن طلب مراجعة القرار بأدب عبر تذكرة خاصة.', 0],
+  ['support-staff', 'التدرج في العقوبات', 'قد تشمل العقوبة التنبيه أو الكتم أو الطرد أو الحظر أو سحب الرتب، ويُحدد الإجراء حسب خطورة المخالفة وتكرارها.', 1],
+  ['support-staff', 'التبليغ الآمن', 'أبلغ الإدارة عن المخالفات عبر تذكرة، ولا تنشر اتهامات أو معلومات الضحية في القنوات العامة.', 2],
+];
 
 function now() { return Date.now(); }
 function ensureSchema(db) {
@@ -80,12 +105,15 @@ function updateSettings(db, guildId, values) {
 }
 function seedDefaults(db, guildId) {
   settings(db, guildId);
+  const support = guildId === SUPPORT_GUILD_ID;
+  const hasCategories = Boolean(db.prepare('SELECT 1 FROM rules_categories WHERE guild_id=? LIMIT 1').get(guildId));
+  if (support && !hasCategories) updateSettings(db, guildId, {title:'قوانين الدعم الفني | Support Rules', description:'اقرأ القواعد قبل فتح أي تذكرة أو مشاركة محتوى.', color:'#8B5CF6'});
   const cat = db.prepare('INSERT OR IGNORE INTO rules_categories(guild_id,category_key,label,description,emoji,position) VALUES (?,?,?,?,?,?)');
-  for (const row of DEFAULT_CATEGORIES) cat.run(guildId, ...row);
+  for (const row of (support ? SUPPORT_CATEGORIES : DEFAULT_CATEGORIES)) cat.run(guildId, ...row);
   const entry = db.prepare('SELECT id FROM rules_entries WHERE guild_id=? LIMIT 1').get(guildId);
   if (!entry) {
     const add = db.prepare('INSERT INTO rules_entries(guild_id,category_key,title,content,position) VALUES (?,?,?,?,?)');
-    for (const row of DEFAULT_RULES) add.run(guildId, ...row);
+    for (const row of (support ? SUPPORT_RULES : DEFAULT_RULES)) add.run(guildId, ...row);
   }
 }
 function categories(db, guildId) { return db.prepare('SELECT * FROM rules_categories WHERE guild_id=? AND enabled=1 ORDER BY position,id').all(guildId); }
