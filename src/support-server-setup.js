@@ -220,8 +220,8 @@ function verifySetup(guild, categories, createdRolesByKey) {
   return failures;
 }
 
-function preflightSetup(guild) {
-  const member = guild.members?.me;
+function preflightSetup(guild, memberOverride = null) {
+  const member = memberOverride || guild.members?.me;
   if (!member) return ['فحص البداية: تعذر العثور على عضو البوت داخل السيرفر'];
   const required = [[PermissionFlagsBits.ViewChannel, 'ViewChannel'], [PermissionFlagsBits.ManageRoles, 'ManageRoles'], [PermissionFlagsBits.ManageChannels, 'ManageChannels']];
   const missing = required.filter(([permission]) => !member.permissions?.has?.(permission)).map(([, name]) => name);
@@ -231,7 +231,14 @@ function preflightSetup(guild) {
 async function execute(guild, actor, currentChannelId, progress = () => {}) {
   const data = plan(guild, currentChannelId);
   const failures = [];
-  const preflightFailures = preflightSetup(guild);
+  // `guild.members.me` can be absent or stale when the bot has just restarted.
+  // Fetch the bot member before deciding that the setup cannot run; otherwise a
+  // valid confirmation silently returns without creating anything.
+  let botMember = guild.members?.me;
+  if (guild.members?.fetchMe) {
+    botMember = await guild.members.fetchMe().catch(() => botMember);
+  }
+  const preflightFailures = preflightSetup(guild, botMember);
   if (preflightFailures.length) return { deletedChannels: 0, deletedRoles: 0, createdCategories: 0, createdChannels: 0, createdRoles: 0, failures: preflightFailures };
   let deletedChannels = 0; let deletedRoles = 0; let createdCategories = 0; let createdChannels = 0; let createdRoles = 0;
   const createdRolesByKey = new Map();

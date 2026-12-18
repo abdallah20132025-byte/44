@@ -121,6 +121,12 @@ test('preflight rejects missing bot management permissions before destructive wo
   assert.match(failures[0], /ManageChannels/);
 });
 
+test('preflight accepts freshly fetched bot permissions when the member cache is stale', () => {
+  const guild = { members: { me: null } };
+  const fetchedMember = { permissions: { has: () => true } };
+  assert.deepEqual(setup.preflightSetup(guild, fetchedMember), []);
+});
+
 test('stale preview locks are cleared so a new setup can start', async () => {
   setup.locks.clear();
   const first = interaction({ userId: 'owner' });
