@@ -8,6 +8,8 @@ const {
   ButtonBuilder,
   ButtonStyle,
   ModalBuilder,
+  LabelBuilder,
+  FileUploadBuilder,
   TextInputBuilder,
   TextInputStyle,
   ChannelType,
@@ -137,14 +139,32 @@ async function setManagerRole(i, db) {
   return i.reply({ content: `✅ تم تحديد مسؤول الإنجازات: ${role}.`, ephemeral: true });
 }
 
-function achievementModal() {
-  // Use ActionRow components for compatibility with Discord modal support in all deployments.
-  // Evidence files can still be sent in the follow-up message after submitting the modal.
+function achievementModal(useFileUpload = true) {
+  if (useFileUpload) {
+    return new ModalBuilder().setCustomId('achievement_submit_modal').setTitle('نشر إنجاز').addLabelComponents(
+      new LabelBuilder().setLabel('اسمك').setTextInputComponent(new TextInputBuilder().setCustomId('name').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(100)),
+      new LabelBuilder().setLabel('الإنجاز').setTextInputComponent(new TextInputBuilder().setCustomId('achievement').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000)),
+      new LabelBuilder().setLabel('الدليل النصي (اختياري)').setTextInputComponent(new TextInputBuilder().setCustomId('evidence').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(1900)),
+      new LabelBuilder().setLabel('ملف الدليل (اختياري)').setDescription('يمكنك رفع حتى 10 ملفات مباشرة.').setFileUploadComponent(new FileUploadBuilder({ custom_id: 'evidence_files', min_values: 0, max_values: 10 })),
+    );
+  }
+
+  // Discord deployments that have not enabled the new modal components can still
+  // publish achievements; the attachment is accepted in the follow-up message.
   return new ModalBuilder().setCustomId('achievement_submit_modal').setTitle('نشر إنجاز').addComponents(
     new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('name').setLabel('اسمك').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(100)),
     new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('achievement').setLabel('الإنجاز').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000)),
     new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('evidence').setLabel('الدليل: نص أو رابط (اختياري)').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(1900)),
   );
+}
+
+async function showAchievementModal(i) {
+  try {
+    return await i.showModal(achievementModal(true));
+  } catch (error) {
+    console.error('Achievement file modal unavailable, using compatibility modal:', error.code || error.message);
+    return i.showModal(achievementModal(false));
+  }
 }
 
 function evidenceLabel(row) {
@@ -257,7 +277,7 @@ async function handleCommand(i, db) {
 }
 
 async function handleInteraction(i, db) {
-  if (i.isButton() && i.customId === 'achievement_submit') return i.showModal(achievementModal());
+  if (i.isButton() && i.customId === 'achievement_submit') return showAchievementModal(i);
   if (i.isButton() && i.customId.startsWith('achievement_award:')) return awardPoints(i, db);
   if (i.isModalSubmit() && i.customId === 'achievement_submit_modal') return publishAchievement(i, db);
   if (i.isModalSubmit() && i.customId.startsWith('achievement_award_modal:')) return completeAward(i, db);
