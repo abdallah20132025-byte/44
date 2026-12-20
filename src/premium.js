@@ -92,6 +92,18 @@ function isAdministrator(message) {
   return Boolean(message.member?.permissions?.has(PermissionFlagsBits.Administrator));
 }
 
+function canManageMilitaryPoints(db, message) {
+  if (isAdministrator(message)) return true;
+  try {
+    const allowlisted = db.prepare('SELECT 1 FROM achievement_managers WHERE guild_id=? AND user_id=?').get(message.guild.id, message.author.id);
+    if (allowlisted) return true;
+    const settings = db.prepare('SELECT manager_role_id FROM achievement_settings WHERE guild_id=?').get(message.guild.id);
+    return Boolean(settings?.manager_role_id && message.member?.roles?.cache?.has(settings.manager_role_id));
+  } catch {
+    return false;
+  }
+}
+
 async function attachmentDataUri(attachment) {
   const contentType = String(attachment.contentType || '').toLowerCase();
   if (!contentType.startsWith('image/')) throw new Error('الملف يجب أن يكون صورة.');
@@ -166,7 +178,7 @@ function handleMessage(message, db) {
   }
   const match = content.match(/^(P\+|P-|0-)\s+<@!?([0-9]{17,20})>(?:\s+([+-]?\d+))?$/i);
   if (!match) return false;
-  if (!isAdministrator(message)) {
+  if (!canManageMilitaryPoints(db, message)) {
     message.reply({ content: '❌ يتطلب هذا الأمر صلاحية Administrator.', allowedMentions: { repliedUser: false } }).catch(() => {});
     return true;
   }
