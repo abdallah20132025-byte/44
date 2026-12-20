@@ -8,6 +8,8 @@ const {
   ButtonBuilder,
   ButtonStyle,
   ModalBuilder,
+  LabelBuilder,
+  FileUploadBuilder,
   TextInputBuilder,
   TextInputStyle,
   ChannelType,
@@ -138,10 +140,11 @@ async function setManagerRole(i, db) {
 }
 
 function achievementModal() {
-  return new ModalBuilder().setCustomId('achievement_submit_modal').setTitle('نشر إنجاز').addComponents(
-    new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('name').setLabel('اسمك').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(100)),
-    new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('achievement').setLabel('الإنجاز').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000)),
-    new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('evidence').setLabel('الدليل: نص أو رابط (اختياري)').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(1900)),
+  return new ModalBuilder().setCustomId('achievement_submit_modal').setTitle('نشر إنجاز').addLabelComponents(
+    new LabelBuilder().setLabel('اسمك').setTextInputComponent(new TextInputBuilder().setCustomId('name').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(100)),
+    new LabelBuilder().setLabel('الإنجاز').setTextInputComponent(new TextInputBuilder().setCustomId('achievement').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000)),
+    new LabelBuilder().setLabel('الدليل النصي (اختياري)').setTextInputComponent(new TextInputBuilder().setCustomId('evidence').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(1900)),
+    new LabelBuilder().setLabel('ملفات الدليل (اختياري)').setDescription('ارفع حتى 10 صور أو فيديوهات أو ملفات مباشرة هنا.').setFileUploadComponent(new FileUploadBuilder({ custom_id: 'evidence_files', min_values: 0, max_values: 10 })),
   );
 }
 
@@ -172,15 +175,17 @@ async function publishAchievement(i, db) {
   const name = i.fields.getTextInputValue('name').trim();
   const achievement = i.fields.getTextInputValue('achievement').trim();
   const evidence = i.fields.getTextInputValue('evidence')?.trim() || null;
+  const uploaded = [...(i.fields.getUploadedFiles('evidence_files')?.values?.() || [])];
+  const uploadedUrls = uploaded.map(attachment => attachment.url);
   const settingsRow = settings(db, i.guild.id);
   if (!settingsRow?.panel_channel_id) return i.reply({ content: '❌ لم يتم إعداد لوحة الإنجازات بعد. اطلب من الإدارة استخدام /premium-achievements-panel.', ephemeral: true });
   const channel = i.guild.channels.cache.get(settingsRow.panel_channel_id);
   if (!channel?.isTextBased()) return i.reply({ content: '❌ روم لوحة الإنجازات غير متاح حاليًا.', ephemeral: true });
-  const result = db.prepare(`INSERT INTO achievements(guild_id,user_id,display_name,achievement,evidence,channel_id,created_at) VALUES(?,?,?,?,?,?,?)`).run(i.guild.id, i.user.id, name, achievement, evidence, channel.id, Date.now());
+  const result = db.prepare(`INSERT INTO achievements(guild_id,user_id,display_name,achievement,evidence,evidence_url,evidence_urls,channel_id,created_at) VALUES(?,?,?,?,?,?,?,?,?)`).run(i.guild.id, i.user.id, name, achievement, evidence, uploadedUrls[0] || null, JSON.stringify(uploadedUrls), channel.id, Date.now());
   const row = db.prepare('SELECT * FROM achievements WHERE id=?').get(result.lastInsertRowid);
-  const message = await channel.send({ embeds: [achievementEmbed(row)], components: awardComponents(row) });
+  const message = await channel.send({ embeds: [achievementEmbed(row)], components: awardComponents(row), files: uploaded.map(attachment => ({ attachment: attachment.url, name: attachment.name || `evidence-${Date.now()}` })) });
   db.prepare('UPDATE achievements SET message_id=? WHERE id=?').run(message.id, row.id);
-  if (evidence) return i.reply({ content: `✅ تم نشر إنجازك في ${channel}.`, ephemeral: true });
+  if (evidence || uploaded.length) return i.reply({ content: `✅ تم نشر إنجازك وملفاته في ${channel}.`, ephemeral: true });
   pendingEvidence.set(`${i.guild.id}:${i.user.id}`, { achievementId: row.id, channelId: channel.id, expiresAt: Date.now() + 120000 });
   return i.reply({ content: `✅ تم حفظ إنجازك. أرسل الآن رسالة واحدة في هذا الروم تحتوي على الدليل كنص أو أرفق أي ملف خلال دقيقتين.`, ephemeral: true });
 }
