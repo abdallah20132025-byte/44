@@ -169,32 +169,45 @@ async function handleCommand(i, db, hooks = {}) {
   }
 }
 
+function replyToMessage(message, payload) {
+  try {
+    const result = message.reply(payload);
+    if (result && typeof result.catch === 'function') result.catch(error => console.error('Points reply failed:', error.message));
+    return result;
+  } catch (error) {
+    console.error('Points reply failed:', error.message);
+    return null;
+  }
+}
+
 function handleMessage(message, db) {
   if (!message.guild || message.author.bot || !hasPremium(db, message.guild.id)) return false;
-  const content = String(message.content || '').trim();
+  const content = String(message.content || '').replace(/[\u200B\u200C\u200D\uFEFF]/g, '').trim().replace(/\s+/g, ' ');
   if (/^p$/i.test(content)) {
-    message.reply({ content: `📊 نقاطك العسكرية: **${getPoints(db, message.guild.id, message.author.id)}**`, allowedMentions: { repliedUser: false } }).catch(() => {});
+    replyToMessage(message, { content: `📊 نقاطك العسكرية: **${getPoints(db, message.guild.id, message.author.id)}**`, allowedMentions: { repliedUser: false } });
     return true;
   }
-  const match = content.match(/^(P\+|P-|0-)\s+<@!?([0-9]{17,20})>(?:\s+([+-]?\d+))?$/i);
+  // Discord may render a user mention as <@id> or <@!id>. Accept a raw ID too
+  // so commands copied from logs, dashboards, or mobile clients still work.
+  const match = content.match(/^(P\+|P-|0-)\s+(?:<@!?([0-9]{17,20})>|([0-9]{17,20}))(?:\s+([+-]?\d+))?$/i);
   if (!match) return false;
   if (!canManageMilitaryPoints(db, message)) {
-    message.reply({ content: '❌ يتطلب هذا الأمر صلاحية Administrator.', allowedMentions: { repliedUser: false } }).catch(() => {});
+    replyToMessage(message, { content: '❌ يتطلب هذا الأمر صلاحية Administrator أو رتبة/صلاحية إدارة الإنجازات.', allowedMentions: { repliedUser: false } });
     return true;
   }
-  const targetId = match[2], action = match[1].toUpperCase();
+  const targetId = match[2] || match[3], action = match[1].toUpperCase();
   try {
     if (action === '0-') {
       resetPoints(db, message.guild.id, targetId);
-      message.reply({ content: `✅ تم تصفير نقاط <@${targetId}>.`, allowedMentions: { users: [targetId], repliedUser: false } }).catch(() => {});
+      replyToMessage(message, { content: `✅ تم تصفير نقاط <@${targetId}>.`, allowedMentions: { users: [targetId], repliedUser: false } });
     } else {
-      const amount = Number(match[3]);
+      const amount = Number(match[4]);
       if (!Number.isSafeInteger(amount) || amount < 0) throw new Error('استخدم عدد نقاط صحيحًا موجبًا أو صفرًا.');
       const points = changePoints(db, message.guild.id, targetId, action === 'P-' ? -amount : amount);
-      message.reply({ content: `✅ تم ${action === 'P+' ? 'إضافة' : 'خصم'} **${amount}** نقطة لـ <@${targetId}>. الرصيد الآن: **${points}**.`, allowedMentions: { users: [targetId], repliedUser: false } }).catch(() => {});
+      replyToMessage(message, { content: `✅ تم ${action === 'P+' ? 'إضافة' : 'خصم'} **${amount}** نقطة لـ <@${targetId}>. الرصيد الآن: **${points}**.`, allowedMentions: { users: [targetId], repliedUser: false } });
     }
   } catch (error) {
-    message.reply({ content: `❌ ${error.message}`, allowedMentions: { repliedUser: false } }).catch(() => {});
+    replyToMessage(message, { content: `❌ ${error.message}`, allowedMentions: { repliedUser: false } });
   }
   return true;
 }
