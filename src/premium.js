@@ -3,6 +3,7 @@
 const {
   SlashCommandBuilder,
   PermissionFlagsBits,
+  Routes,
 } = require('discord.js');
 
 const PREMIUM_OWNER_ID = '1404970046253699146';
@@ -91,6 +92,24 @@ function isAdministrator(message) {
   return Boolean(message.member?.permissions?.has(PermissionFlagsBits.Administrator));
 }
 
+async function attachmentDataUri(attachment) {
+  const contentType = String(attachment.contentType || '').toLowerCase();
+  if (!contentType.startsWith('image/')) throw new Error('الملف يجب أن يكون صورة.');
+  if (Number(attachment.size || 0) > 8 * 1024 * 1024) throw new Error('حجم الصورة يجب ألا يتجاوز 8MB.');
+  const response = await fetch(attachment.url);
+  if (!response.ok) throw new Error('تعذر تحميل الصورة من Discord.');
+  const buffer = Buffer.from(await response.arrayBuffer());
+  if (buffer.length > 8 * 1024 * 1024) throw new Error('حجم الصورة يجب ألا يتجاوز 8MB.');
+  return `data:${contentType};base64,${buffer.toString('base64')}`;
+}
+
+async function editGuildBotProfile(interaction, body) {
+  return interaction.client.rest.patch(Routes.guildMember(interaction.guild.id, '@me'), {
+    body,
+    reason: `Premium guild bot profile update by ${interaction.user.id}`,
+  });
+}
+
 function commands() {
   return [
     new SlashCommandBuilder().setName('premium-grant').setDescription('منح البريميوم لسيرفر — للمالك وفي سيرفر التحكم فقط').addStringOption(o => o.setName('guild_id').setDescription('معرّف السيرفر المستفيد').setRequired(true).setMinLength(17).setMaxLength(20)).addIntegerOption(o => o.setName('days').setDescription('المدة بالأيام؛ 0 = غير محددة').setRequired(false).setMinValue(0).setMaxValue(3650)),
@@ -126,16 +145,13 @@ async function handleCommand(i, db, hooks = {}) {
   }
   if (!isAdministrator(i)) return i.reply({ content: '❌ يتطلب هذا الأمر صلاحية Administrator.', ephemeral: true });
   try {
-    if (name === 'premium-name') await i.guild.setName(i.options.getString('name', true).trim());
-    if (name === 'premium-logo') await i.guild.setIcon(i.options.getAttachment('image', true).url);
-    if (name === 'premium-banner') {
-      if (!i.guild.features.includes('BANNER')) return i.reply({ content: '❌ هذا السيرفر لا يدعم البانر حسب خصائص Discord الحالية.', ephemeral: true });
-      await i.guild.setBanner(i.options.getAttachment('image', true).url);
-    }
-    return i.reply({ content: '✅ تم تحديث إعداد السيرفر. هذه العملية لا تغيّر اسم أو شعار أو بانر البوت العام.', ephemeral: true });
+    if (name === 'premium-name') await editGuildBotProfile(i, { nick: i.options.getString('name', true).trim() });
+    if (name === 'premium-logo') await editGuildBotProfile(i, { avatar: await attachmentDataUri(i.options.getAttachment('image', true)) });
+    if (name === 'premium-banner') await editGuildBotProfile(i, { banner: await attachmentDataUri(i.options.getAttachment('image', true)) });
+    return i.reply({ content: '✅ تم تحديث هوية البوت داخل هذا السيرفر فقط، ولن تتغير هويته في بقية السيرفرات.', ephemeral: true });
   } catch (error) {
     console.error('Premium guild branding failed:', error.code || error.message);
-    return i.reply({ content: '❌ تعذر التحديث. تأكد من صلاحية Manage Guild، ومن نوع/حجم الصورة ودعم السيرفر للميزة.', ephemeral: true });
+    return i.reply({ content: `❌ تعذر تحديث هوية البوت داخل السيرفر: ${error.message}`, ephemeral: true });
   }
 }
 
