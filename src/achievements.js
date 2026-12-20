@@ -35,6 +35,7 @@ function ensureSchema(db) {
       achievement TEXT NOT NULL,
       evidence TEXT,
       evidence_url TEXT,
+      evidence_urls TEXT DEFAULT '[]',
       channel_id TEXT,
       message_id TEXT,
       points INTEGER NOT NULL DEFAULT 0,
@@ -53,6 +54,8 @@ function ensureSchema(db) {
   const columns = db.prepare('PRAGMA table_info(achievement_settings)').all().map(column => column.name);
   if (!columns.includes('delete_on_award')) db.exec('ALTER TABLE achievement_settings ADD COLUMN delete_on_award INTEGER NOT NULL DEFAULT 0');
   if (!columns.includes('dm_on_award')) db.exec('ALTER TABLE achievement_settings ADD COLUMN dm_on_award INTEGER NOT NULL DEFAULT 0');
+  const achievementColumns = db.prepare('PRAGMA table_info(achievements)').all().map(column => column.name);
+  if (!achievementColumns.includes('evidence_urls')) db.exec("ALTER TABLE achievements ADD COLUMN evidence_urls TEXT DEFAULT '[]'");
 }
 
 function commands() {
@@ -145,7 +148,9 @@ function achievementModal() {
 function evidenceLabel(row) {
   const parts = [];
   if (row.evidence) parts.push(row.evidence);
-  if (row.evidence_url) parts.push(`[فتح المرفق](${row.evidence_url})`);
+  let files = [];
+  try { files = JSON.parse(row.evidence_urls || '[]'); } catch { files = row.evidence_url ? [row.evidence_url] : []; }
+  if (files.length) parts.push(`📎 تم إرفاق **${files.length}** ملف${files.length === 1 ? '' : 'ات'} (صور/فيديو/ملفات)`);
   return parts.join('\n') || 'لم يتم إرفاق دليل.';
 }
 
@@ -187,17 +192,18 @@ async function attachEvidence(message, db) {
   pendingEvidence.delete(key);
   if (pending.expiresAt < Date.now()) return false;
   const evidence = message.content?.trim() || null;
-  const attachment = message.attachments?.first?.();
-  const evidenceUrl = attachment?.url || null;
+  const attachments = [...(message.attachments?.values?.() || [])];
+  const evidenceUrl = attachments[0]?.url || null;
+  const evidenceUrls = attachments.map(attachment => attachment.url);
   if (!evidence && !evidenceUrl) {
     pendingEvidence.set(key, pending);
     return false;
   }
-  db.prepare('UPDATE achievements SET evidence=?,evidence_url=? WHERE id=? AND guild_id=?').run(evidence, evidenceUrl, pending.achievementId, message.guild.id);
+  db.prepare('UPDATE achievements SET evidence=?,evidence_url=?,evidence_urls=? WHERE id=? AND guild_id=?').run(evidence, evidenceUrl, JSON.stringify(evidenceUrls), pending.achievementId, message.guild.id);
   const row = db.prepare('SELECT * FROM achievements WHERE id=?').get(pending.achievementId);
   const channel = message.guild.channels.cache.get(pending.channelId);
   const published = channel?.messages?.cache?.get(row.message_id) || await channel?.messages?.fetch(row.message_id).catch(() => null);
-  if (published) await published.edit({ embeds: [achievementEmbed(row)], components: awardComponents(row) }).catch(() => {});
+  if (published) await published.edit({ embeds: [achievementEmbed(row)], components: awardComponents(row), files: attachments.map(attachment => ({ attachment: attachment.url, name: attachment.name || `evidence-${Date.now()}` })) }).catch(() => {});
   return true;
 }
 
