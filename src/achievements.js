@@ -145,7 +145,7 @@ function achievementModal(useFileUpload = true) {
       new LabelBuilder().setLabel('اسمك').setTextInputComponent(new TextInputBuilder().setCustomId('name').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(100)),
       new LabelBuilder().setLabel('الإنجاز').setTextInputComponent(new TextInputBuilder().setCustomId('achievement').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000)),
       new LabelBuilder().setLabel('الدليل النصي (اختياري)').setTextInputComponent(new TextInputBuilder().setCustomId('evidence').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(1900)),
-      new LabelBuilder().setLabel('ملف الدليل (اختياري)').setDescription('يمكنك رفع حتى 10 ملفات مباشرة.').setFileUploadComponent(new FileUploadBuilder({ custom_id: 'evidence_files', min_values: 0, max_values: 10 })),
+      new LabelBuilder().setLabel('ملف الدليل (اختياري)').setDescription('يمكنك رفع حتى 10 ملفات مباشرة.').setFileUploadComponent(new FileUploadBuilder({ custom_id: 'evidence_files', min_values: 0, max_values: 10 }).setRequired(false)),
     );
   }
 
