@@ -37,6 +37,11 @@ achievements.ensureSchema(db.db);
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildVoiceStates, GatewayIntentBits.GuildWebhooks, GatewayIntentBits.GuildMessages, GatewayIntentBits.MessageContent], partials: [Partials.Channel, Partials.Message] });
 client.db = db.db;
+// EventEmitter throws and terminates the process when an `error` event has no listener.
+// Keep the bot alive, while still logging the original Discord/WebSocket error.
+client.on(Events.Error, error => console.error('Discord client error:', error));
+client.on(Events.Warn, warning => console.warn('Discord client warning:', warning));
+client.on(Events.ShardError, (error, shardId) => console.error(`Discord shard ${shardId ?? 'unknown'} error:`, error));
 achievements.attach(client, db.db);
 auditLog.attach(client, { db, security });
 const welcomeService = createWelcomeService({database:db.db,client});
