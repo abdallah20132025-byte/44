@@ -8,8 +8,6 @@ const {
   ButtonBuilder,
   ButtonStyle,
   ModalBuilder,
-  LabelBuilder,
-  FileUploadBuilder,
   TextInputBuilder,
   TextInputStyle,
   ChannelType,
@@ -140,11 +138,12 @@ async function setManagerRole(i, db) {
 }
 
 function achievementModal() {
-  return new ModalBuilder().setCustomId('achievement_submit_modal').setTitle('نشر إنجاز').addLabelComponents(
-    new LabelBuilder().setLabel('اسمك').setTextInputComponent(new TextInputBuilder().setCustomId('name').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(100)),
-    new LabelBuilder().setLabel('الإنجاز').setTextInputComponent(new TextInputBuilder().setCustomId('achievement').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000)),
-    new LabelBuilder().setLabel('الدليل النصي (اختياري)').setTextInputComponent(new TextInputBuilder().setCustomId('evidence').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(1900)),
-    new LabelBuilder().setLabel('ملفات الدليل (اختياري)').setDescription('ارفع حتى 10 صور أو فيديوهات أو ملفات مباشرة هنا.').setFileUploadComponent(new FileUploadBuilder({ custom_id: 'evidence_files', min_values: 0, max_values: 10 })),
+  // Use ActionRow components for compatibility with Discord modal support in all deployments.
+  // Evidence files can still be sent in the follow-up message after submitting the modal.
+  return new ModalBuilder().setCustomId('achievement_submit_modal').setTitle('نشر إنجاز').addComponents(
+    new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('name').setLabel('اسمك').setStyle(TextInputStyle.Short).setRequired(true).setMaxLength(100)),
+    new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('achievement').setLabel('الإنجاز').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(1000)),
+    new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('evidence').setLabel('الدليل: نص أو رابط (اختياري)').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(1900)),
   );
 }
 
@@ -175,7 +174,9 @@ async function publishAchievement(i, db) {
   const name = i.fields.getTextInputValue('name').trim();
   const achievement = i.fields.getTextInputValue('achievement').trim();
   const evidence = i.fields.getTextInputValue('evidence')?.trim() || null;
-  const uploaded = [...(i.fields.getUploadedFiles('evidence_files')?.values?.() || [])];
+  // File-upload components are not used in the compatibility modal, but keep this
+  // optional so submissions from a newer cached modal remain harmless.
+  const uploaded = [...(i.fields.getUploadedFiles?.('evidence_files')?.values?.() || [])];
   const uploadedUrls = uploaded.map(attachment => attachment.url);
   const settingsRow = settings(db, i.guild.id);
   if (!settingsRow?.panel_channel_id) return i.reply({ content: '❌ لم يتم إعداد لوحة الإنجازات بعد. اطلب من الإدارة استخدام /premium-achievements-panel.', ephemeral: true });
