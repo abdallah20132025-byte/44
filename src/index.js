@@ -2,6 +2,13 @@ require('dotenv').config();
 const fs = require('fs');
 const path = require('path');
 const { Client, GatewayIntentBits, Partials, PermissionFlagsBits, ChannelType, AuditLogEvent, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, StringSelectMenuBuilder, StringSelectMenuOptionBuilder, RoleSelectMenuBuilder, ChannelSelectMenuBuilder, UserSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, SlashCommandBuilder, REST, Routes, Events, ActivityType } = require('discord.js');
+
+// Last-resort guards: an unhandled promise or EventEmitter error must be
+// logged with its stack instead of silently taking down the Discord process.
+process.on('unhandledRejection', reason => console.error('[process] Unhandled promise rejection:', reason));
+process.on('uncaughtException', error => console.error('[process] Uncaught exception:', error));
+process.on('warning', warning => console.warn('[process] Node warning:', warning));
+
 const db = require('./db');
 const security = require('./security');
 const welcome = require('./welcome');

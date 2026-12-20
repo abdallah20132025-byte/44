@@ -76,8 +76,8 @@ function xpForLevel(level) { return level * level * 100; }
 function addXp(db, guildId, userId, amount=10) {
   const old = db.prepare('SELECT * FROM member_levels WHERE guild_id=? AND user_id=?').get(guildId,userId) || {xp:0,level:0,messages:0,voice_minutes:0};
   const xp = old.xp + amount, level = levelForXp(xp);
-  db.prepare(`INSERT INTO member_levels(guild_id,user_id,xp,level,messages,voice_minutes,updated_at) VALUES(?,?,?,?,?,?,?)
-    ON CONFLICT(guild_id,user_id) DO UPDATE SET xp=@xp,level=@level,messages=member_levels.messages+1,updated_at=@updated_at`).run({guild_id:guildId,user_id:userId,xp,level,messages:old.messages||0,voice_minutes:old.voice_minutes||0,updated_at:Date.now()});
+  db.prepare(`INSERT INTO member_levels(guild_id,user_id,xp,level,messages,voice_minutes,updated_at) VALUES(@guild_id,@user_id,@xp,@level,@messages,@voice_minutes,@updated_at)
+    ON CONFLICT(guild_id,user_id) DO UPDATE SET xp=@xp,level=@level,messages=member_levels.messages+1,updated_at=@updated_at`).run({guild_id:guildId,user_id:userId,xp,level,messages:(old.messages||0)+1,voice_minutes:old.voice_minutes||0,updated_at:Date.now()});
   return {oldLevel:old.level||0,level,xp,nextXp:xpForLevel(level+1)};
 }
 function rowsForSettings(s) { return `سجل: ${s.log_channel_id?`<#${s.log_channel_id}>`:'غير محدد'}\nترحيب: ${s.welcome_channel_id?`<#${s.welcome_channel_id}>`:'غير محدد'}\nمغادرة: ${s.goodbye_channel_id?`<#${s.goodbye_channel_id}>`:'غير محدد'}\nAuto-role: ${s.autorole_id?`<@&${s.autorole_id}>`:'غير محدد'}\nXP: ${s.xp_enabled?'مفعل':'متوقف'}\nAutoMod: ${s.automod_enabled?'مفعل':'متوقف'}\nاحتفاظ التسجيلات: ${s.retention_days} يوم` }
@@ -165,16 +165,20 @@ async function handleButton(i) {
 }
 function attach(client) {
   client.on('messageCreate', async message=>{
-    if(!message.guild||message.author.bot)return;
-    const s=settings(client.db,message.guild.id), c=client.db.prepare('SELECT * FROM xp_config WHERE guild_id=?').get(message.guild.id)||{enabled:s.xp_enabled,cooldown_seconds:60,daily_cap:1000,base_xp:10,ignored_channels:'[]'};
-    const ignored=safeJson(c.ignored_channels); if(!s.xp_enabled||c.enabled===0||ignored.includes(message.channel.id))return;
-    const key=`${message.guild.id}:${message.author.id}`,now=Date.now(),last=xpCache.get(key)||0,contentHash=hash(message.content.trim().toLowerCase());
-    if(now-last<Math.max(5,Number(c.cooldown_seconds)||60)*1000)return;
-    const day=new Date(now).toISOString().slice(0,10),daily=client.db.prepare('SELECT * FROM xp_daily WHERE guild_id=? AND user_id=? AND day=?').get(message.guild.id,message.author.id,day);
-    if(daily?.last_hash===contentHash||Number(daily?.earned||0)>=Number(c.daily_cap||1000))return;
-    const amount=Math.max(1,Number(c.base_xp)||10)+Math.floor(Math.random()*6),allowed=Math.min(amount,Math.max(0,Number(c.daily_cap||1000)-Number(daily?.earned||0)));if(!allowed)return;
-    xpCache.set(key,now);client.db.prepare('INSERT INTO xp_daily(guild_id,user_id,day,earned,last_hash,last_at) VALUES(?,?,?,?,?,?) ON CONFLICT(guild_id,user_id,day) DO UPDATE SET earned=xp_daily.earned+excluded.earned,last_hash=excluded.last_hash,last_at=excluded.last_at').run(message.guild.id,message.author.id,day,allowed,contentHash,now);
-    const r=addXp(client.db,message.guild.id,message.author.id,allowed);if(r.level>r.oldLevel){const ch=c.level_channel_id?message.guild.channels.cache.get(c.level_channel_id):(s.level_channel_id?message.guild.channels.cache.get(s.level_channel_id):message.channel);ch?.send(`🎉 مبروك <@${message.author.id}>! وصلت إلى المستوى **${r.level}**.`).catch(()=>{});}
+    try {
+      if(!message.guild||message.author.bot)return;
+      const s=settings(client.db,message.guild.id), c=client.db.prepare('SELECT * FROM xp_config WHERE guild_id=?').get(message.guild.id)||{enabled:s.xp_enabled,cooldown_seconds:60,daily_cap:1000,base_xp:10,ignored_channels:'[]'};
+      const ignored=safeJson(c.ignored_channels); if(!s.xp_enabled||c.enabled===0||ignored.includes(message.channel.id))return;
+      const key=`${message.guild.id}:${message.author.id}`,now=Date.now(),last=xpCache.get(key)||0,contentHash=hash(message.content.trim().toLowerCase());
+      if(now-last<Math.max(5,Number(c.cooldown_seconds)||60)*1000)return;
+      const day=new Date(now).toISOString().slice(0,10),daily=client.db.prepare('SELECT * FROM xp_daily WHERE guild_id=? AND user_id=? AND day=?').get(message.guild.id,message.author.id,day);
+      if(daily?.last_hash===contentHash||Number(daily?.earned||0)>=Number(c.daily_cap||1000))return;
+      const amount=Math.max(1,Number(c.base_xp)||10)+Math.floor(Math.random()*6),allowed=Math.min(amount,Math.max(0,Number(c.daily_cap||1000)-Number(daily?.earned||0)));if(!allowed)return;
+      xpCache.set(key,now);client.db.prepare('INSERT INTO xp_daily(guild_id,user_id,day,earned,last_hash,last_at) VALUES(?,?,?,?,?,?) ON CONFLICT(guild_id,user_id,day) DO UPDATE SET earned=xp_daily.earned+excluded.earned,last_hash=excluded.last_hash,last_at=excluded.last_at').run(message.guild.id,message.author.id,day,allowed,contentHash,now);
+      const r=addXp(client.db,message.guild.id,message.author.id,allowed);if(r.level>r.oldLevel){const ch=c.level_channel_id?message.guild.channels.cache.get(c.level_channel_id):(s.level_channel_id?message.guild.channels.cache.get(s.level_channel_id):message.channel);ch?.send(`🎉 مبروك <@${message.author.id}>! وصلت إلى المستوى **${r.level}**.`).catch(()=>{});}
+    } catch (error) {
+      console.error('[XP] message processing failed:', error);
+    }
   });
   client.on('guildMemberAdd',member=>{const s=settings(client.db,member.guild.id);if(s.autorole_id){const role=member.guild.roles.cache.get(s.autorole_id);if(role&&role.position<member.guild.members.me?.roles.highest.position)member.roles.add(role,'Auto-role').catch(()=>{});}});
   client.on('guildMemberRemove',member=>{const s=settings(client.db,member.guild.id),ch=s.goodbye_channel_id&&member.guild.channels.cache.get(s.goodbye_channel_id);ch?.send(`👋 غادر السيرفر **${member.user?.tag||member.id}**.`).catch(()=>{});});
