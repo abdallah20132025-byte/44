@@ -172,6 +172,7 @@ function startExternalApi(client) {
       return json(req, res, ['unsupported_section', 'invalid_settings'].includes(code) ? 422 : 400, { error: code });
     }
   });
+  server.on('error', error => console.error('[Dashboard API] server error:', error));
   const host = process.env.BOT_API_HOST || '127.0.0.1';
   server.listen(port, host, () => console.log(`[Dashboard API] listening on ${host}:${port}`));
   return server;
