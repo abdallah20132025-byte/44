@@ -118,6 +118,7 @@ function commands() {
     new SlashCommandBuilder().setName('premium-name').setDescription('تغيير اسم السيرفر الحالي مع البريميوم').addStringOption(o => o.setName('name').setDescription('الاسم الجديد').setRequired(true).setMaxLength(100)),
     new SlashCommandBuilder().setName('premium-logo').setDescription('تغيير شعار السيرفر الحالي مع البريميوم').addAttachmentOption(o => o.setName('image').setDescription('الصورة الجديدة').setRequired(true)),
     new SlashCommandBuilder().setName('premium-banner').setDescription('تغيير بانر السيرفر الحالي مع البريميوم').addAttachmentOption(o => o.setName('image').setDescription('البانر الجديد').setRequired(true)),
+    new SlashCommandBuilder().setName('premium-bio').setDescription('تغيير وصف البوت داخل السيرفر الحالي فقط').addStringOption(o => o.setName('text').setDescription('الوصف؛ اتركه فارغًا لمسحه').setRequired(false).setMaxLength(190)),
   ];
 }
 
@@ -148,6 +149,7 @@ async function handleCommand(i, db, hooks = {}) {
     if (name === 'premium-name') await editGuildBotProfile(i, { nick: i.options.getString('name', true).trim() });
     if (name === 'premium-logo') await editGuildBotProfile(i, { avatar: await attachmentDataUri(i.options.getAttachment('image', true)) });
     if (name === 'premium-banner') await editGuildBotProfile(i, { banner: await attachmentDataUri(i.options.getAttachment('image', true)) });
+    if (name === 'premium-bio') await editGuildBotProfile(i, { bio: i.options.getString('text')?.trim() || null });
     return i.reply({ content: '✅ تم تحديث هوية البوت داخل هذا السيرفر فقط، ولن تتغير هويته في بقية السيرفرات.', ephemeral: true });
   } catch (error) {
     console.error('Premium guild branding failed:', error.code || error.message);
