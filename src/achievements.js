@@ -23,6 +23,8 @@ function ensureSchema(db) {
       panel_channel_id TEXT,
       panel_message_id TEXT,
       manager_role_id TEXT,
+      delete_on_award INTEGER NOT NULL DEFAULT 0,
+      dm_on_award INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS achievements (
@@ -48,11 +50,14 @@ function ensureSchema(db) {
     );
     CREATE INDEX IF NOT EXISTS idx_achievements_guild ON achievements(guild_id, created_at);
   `);
+  const columns = db.prepare('PRAGMA table_info(achievement_settings)').all().map(column => column.name);
+  if (!columns.includes('delete_on_award')) db.exec('ALTER TABLE achievement_settings ADD COLUMN delete_on_award INTEGER NOT NULL DEFAULT 0');
+  if (!columns.includes('dm_on_award')) db.exec('ALTER TABLE achievement_settings ADD COLUMN dm_on_award INTEGER NOT NULL DEFAULT 0');
 }
 
 function commands() {
   return [
-    new SlashCommandBuilder().setName('premium-achievements-panel').setDescription('إنشاء لوحة نشر الإنجازات في روم محدد').setDefaultMemberPermissions(PermissionFlagsBits.Administrator).addChannelOption(o => o.setName('channel').setDescription('الروم الذي ستُنشر فيه اللوحة').addChannelTypes(ChannelType.GuildText).setRequired(false)),
+    new SlashCommandBuilder().setName('premium-achievements-panel').setDescription('إنشاء لوحة نشر الإنجازات في روم محدد').setDefaultMemberPermissions(PermissionFlagsBits.Administrator).addChannelOption(o => o.setName('channel').setDescription('الروم الذي ستُنشر فيه اللوحة').addChannelTypes(ChannelType.GuildText).setRequired(false)).addBooleanOption(o => o.setName('delete_on_award').setDescription('حذف منشور الإنجاز بعد منح النقاط').setRequired(false)).addBooleanOption(o => o.setName('dm_on_award').setDescription('إرسال تفاصيل النقاط للعضو في الخاص').setRequired(false)),
     new SlashCommandBuilder().setName('premium-achievement-role').setDescription('تحديد رتبة مسؤول الإنجازات').setDefaultMemberPermissions(PermissionFlagsBits.Administrator).addRoleOption(o => o.setName('role').setDescription('الرتبة التي يسمح لها بمنح النقاط').setRequired(true)),
     new SlashCommandBuilder().setName('premium-manager-add').setDescription('منح صلاحية مسؤول إنجازات لعضو في سيرفر محدد — للمالك فقط').addStringOption(o => o.setName('guild_id').setDescription('معرّف السيرفر الهدف').setRequired(true).setMinLength(17).setMaxLength(20)).addStringOption(o => o.setName('member_id').setDescription('منشن العضو أو معرّفه، حتى لو لم يكن في سيرفر التحكم').setRequired(true).setMinLength(17).setMaxLength(30)),
     new SlashCommandBuilder().setName('premium-manager-remove').setDescription('سحب صلاحية مسؤول إنجازات — للمالك فقط').addStringOption(o => o.setName('guild_id').setDescription('معرّف السيرفر الهدف').setRequired(true).setMinLength(17).setMaxLength(20)).addStringOption(o => o.setName('member_id').setDescription('منشن العضو أو معرّفه').setRequired(true).setMinLength(17).setMaxLength(30)),
@@ -101,7 +106,7 @@ function panelComponents() {
 }
 
 function panelEmbed() {
-  return new EmbedBuilder().setColor('#F1C40F').setTitle('🏆 لوحة الإنجازات').setDescription('اضغط على **نشر إنجاز** وأرسل اسمك والإنجاز والدليل.\n\nالدليل يمكن أن يكون نصًا أو رابطًا أو صورة أو فيديو مرفقًا برسالة لاحقة. بعد النشر يستطيع مسؤول الإنجازات اعتماد نقاطك.').setFooter({ text: 'نظام الإنجازات Premium' }).setTimestamp();
+  return new EmbedBuilder().setColor('#F1C40F').setTitle('🏆 لوحة الإنجازات').setDescription('اضغط على **نشر إنجاز** وأرسل اسمك والإنجاز والدليل.\n\nالدليل يمكن أن يكون نصًا أو رابطًا أو ملفًا مرفقًا برسالة لاحقة. بعد النشر يستطيع مسؤول الإنجازات اعتماد نقاطك.').setFooter({ text: 'PGS' });
 }
 
 async function createPanel(i, db) {
@@ -109,10 +114,12 @@ async function createPanel(i, db) {
   const channel = i.options.getChannel('channel') || i.channel;
   if (!channel?.isTextBased() || channel.guild.id !== i.guild.id) return i.reply({ content: '❌ اختر رومًا نصيًا صالحًا داخل السيرفر.', ephemeral: true });
   const old = settings(db, i.guild.id);
+  const deleteOnAward = i.options.getBoolean('delete_on_award') ?? Boolean(old?.delete_on_award);
+  const dmOnAward = i.options.getBoolean('dm_on_award') ?? Boolean(old?.dm_on_award);
   const message = await channel.send({ embeds: [panelEmbed()], components: panelComponents() });
-  db.prepare(`INSERT INTO achievement_settings(guild_id,panel_channel_id,panel_message_id,manager_role_id,updated_at) VALUES(?,?,?,?,?)
-    ON CONFLICT(guild_id) DO UPDATE SET panel_channel_id=excluded.panel_channel_id,panel_message_id=excluded.panel_message_id,updated_at=excluded.updated_at`)
-    .run(i.guild.id, channel.id, message.id, old?.manager_role_id || null, Date.now());
+  db.prepare(`INSERT INTO achievement_settings(guild_id,panel_channel_id,panel_message_id,manager_role_id,delete_on_award,dm_on_award,updated_at) VALUES(?,?,?,?,?,?,?)
+    ON CONFLICT(guild_id) DO UPDATE SET panel_channel_id=excluded.panel_channel_id,panel_message_id=excluded.panel_message_id,delete_on_award=excluded.delete_on_award,dm_on_award=excluded.dm_on_award,updated_at=excluded.updated_at`)
+    .run(i.guild.id, channel.id, message.id, old?.manager_role_id || null, Number(deleteOnAward), Number(dmOnAward), Date.now());
   return i.reply({ content: `✅ تم نشر لوحة الإنجازات في ${channel}.`, ephemeral: true });
 }
 
@@ -148,7 +155,7 @@ function achievementEmbed(row) {
     { name: 'الإنجاز', value: row.achievement.slice(0, 1024), inline: false },
     { name: 'الدليل', value: evidenceLabel(row).slice(0, 1024), inline: false },
     { name: 'النقاط', value: row.points ? `✅ ${row.points} نقطة بواسطة <@${row.awarded_by}>` : '⏳ بانتظار اعتماد مسؤول الإنجازات', inline: false },
-  ).setTimestamp(row.created_at);
+  ).setFooter({ text: 'PGS' });
 }
 
 function awardComponents(row) {
@@ -170,7 +177,7 @@ async function publishAchievement(i, db) {
   db.prepare('UPDATE achievements SET message_id=? WHERE id=?').run(message.id, row.id);
   if (evidence) return i.reply({ content: `✅ تم نشر إنجازك في ${channel}.`, ephemeral: true });
   pendingEvidence.set(`${i.guild.id}:${i.user.id}`, { achievementId: row.id, channelId: channel.id, expiresAt: Date.now() + 120000 });
-  return i.reply({ content: `✅ تم حفظ إنجازك. أرسل الآن رسالة واحدة في هذا الروم تحتوي على الدليل كنص أو أرفق صورة/فيديو خلال دقيقتين.`, ephemeral: true });
+  return i.reply({ content: `✅ تم حفظ إنجازك. أرسل الآن رسالة واحدة في هذا الروم تحتوي على الدليل كنص أو أرفق أي ملف خلال دقيقتين.`, ephemeral: true });
 }
 
 async function attachEvidence(message, db) {
@@ -214,8 +221,17 @@ async function completeAward(i, db) {
   db.prepare(`INSERT INTO military_points(guild_id,user_id,points,updated_at) VALUES(?,?,?,?) ON CONFLICT(guild_id,user_id) DO UPDATE SET points=military_points.points+excluded.points,updated_at=excluded.updated_at`).run(i.guild.id, row.user_id, points, now);
   db.prepare('UPDATE achievements SET points=?,awarded_by=? WHERE id=?').run(points, i.user.id, id);
   const fresh = db.prepare('SELECT * FROM achievements WHERE id=?').get(id);
+  const config = settings(db, i.guild.id);
   const message = i.channel?.messages?.cache?.get(fresh.message_id) || await i.channel?.messages?.fetch(fresh.message_id).catch(() => null);
-  if (message) await message.edit({ embeds: [achievementEmbed(fresh)], components: [] }).catch(() => {});
+  if (config?.delete_on_award) {
+    if (message) await message.delete().catch(() => {});
+  } else if (message) {
+    await message.edit({ embeds: [achievementEmbed(fresh)], components: [] }).catch(() => {});
+  }
+  if (config?.dm_on_award) {
+    const member = await i.client.users.fetch(row.user_id).catch(() => null);
+    if (member) await member.send({ embeds: [new EmbedBuilder().setColor('#2ECC71').setTitle('✅ تم اعتماد إنجازك').setDescription(`تم منحك **${points}** نقطة في سيرفر **${i.guild.name}**.`).addFields({ name: 'الإنجاز', value: row.achievement.slice(0, 1024) }, { name: 'المنفذ', value: `<@${i.user.id}>` }).setFooter({ text: 'PGS' })] }).catch(() => {});
+  }
   return i.reply({ content: `✅ تم اعتماد الإنجاز ومنح <@${row.user_id}> **${points}** نقطة.`, ephemeral: true, allowedMentions: { users: [row.user_id], repliedUser: false } });
 }
 
