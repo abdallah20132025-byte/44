@@ -157,15 +157,18 @@ async function handleCommand(i, db, hooks = {}) {
     return i.reply({ content: `💎 البريميوم مفعل في هذا السيرفر.\nالانتهاء: ${row.expires_at ? `<t:${Math.floor(row.expires_at / 1000)}:F>` : 'غير محدد'}`, ephemeral: true });
   }
   if (!isAdministrator(i)) return i.reply({ content: '❌ يتطلب هذا الأمر صلاحية Administrator.', ephemeral: true });
+  // Downloading an attachment and updating the guild member can take longer
+  // than Discord's three-second initial response window.
+  await i.deferReply({ ephemeral: true });
   try {
     if (name === 'premium-name') await editGuildBotProfile(i, { nick: i.options.getString('name', true).trim() });
     if (name === 'premium-logo') await editGuildBotProfile(i, { avatar: await attachmentDataUri(i.options.getAttachment('image', true)) });
     if (name === 'premium-banner') await editGuildBotProfile(i, { banner: await attachmentDataUri(i.options.getAttachment('image', true)) });
     if (name === 'premium-bio') await editGuildBotProfile(i, { bio: i.options.getString('text')?.trim() || null });
-    return i.reply({ content: '✅ تم تحديث هوية البوت داخل هذا السيرفر فقط، ولن تتغير هويته في بقية السيرفرات.', ephemeral: true });
+    return i.editReply({ content: '✅ تم تحديث هوية البوت داخل هذا السيرفر، ولن تتغير هويته في بقية السيرفرات.' });
   } catch (error) {
     console.error('Premium guild branding failed:', error.code || error.message);
-    return i.reply({ content: `❌ تعذر تحديث هوية البوت داخل السيرفر: ${error.message}`, ephemeral: true });
+    return i.editReply({ content: `❌ تعذر تحديث هوية البوت داخل السيرفر: ${error.message}` });
   }
 }
 
