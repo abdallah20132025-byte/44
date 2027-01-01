@@ -62,6 +62,7 @@ adminSuite.startDashboard(client);
 dashboardApi.startExternalApi(client);
 const OWNER_IDS = (process.env.OWNER_IDS || '').split(',').map(x=>x.trim()).filter(Boolean);
 const SUPPORT_GUILD_ID = '1553488665941115052';
+const UNIT_REQUEST_GUILD_ID = String(process.env.UNIT_REQUEST_GUILD_ID || '1587856040127369400').trim();
 const COMMANDS_PANEL_IMAGE = 'https://raw.githubusercontent.com/abdallah20132025-byte/44/main/assets/commands-panel.png';
 const TICKETS_PANEL_IMAGE = 'https://raw.githubusercontent.com/abdallah20132025-byte/44/main/assets/ticket-panel.png';
 const SUPPORT_ROLE_NAMES = ['🎫・مدير التذاكر','🎟️・مسؤول التذاكر','💬・فريق الدعم','🆘・الدعم الفني','🤝・مساعد الدعم','🛡️・الإدارة العليا','⚙️・مدير السيرفر','🔧・مساعد المدير','📋・رئيس الإدارة','🧰・الإداري','🔨・المشرف العام','🔧・المشرف','🛡️・مراقب الدردشة','🔇・مسؤول العقوبات'];
@@ -100,8 +101,9 @@ const commands = [
   new SlashCommandBuilder().setName('security-emergency-channel').setDescription('استثناء قناة من قفل الطوارئ').setDefaultMemberPermissions(PermissionFlagsBits.Administrator).addChannelOption(o=>o.setName('channel').setDescription('القناة المستثناة من Panic Mode').setRequired(true))
 ].map(c=>c.toJSON()).concat(welcomeService.commands, adhkar.commands(), rules.commands(), extended.commands, adminSuite.commands, tempVoice.commands, automationRules.commands, ticketAssistant.commands, radio.commands, premium.commands().map(c=>c.toJSON()), achievements.commands().map(c=>c.toJSON()), shortcuts.command, ...shortcuts.commands, supportSetup.command.toJSON(), ...unitRequest.commands.map(c=>c.data.toJSON()));
 const premiumCommandNames = new Set([...premium.commands(), ...achievements.commands()].map(command => command.name));
+const unitRequestCommandNames = new Set(unitRequest.commands.map(command => command.data.name));
 const premiumCommands = commands.filter(command => premiumCommandNames.has(command.name));
-const globalCommands = commands.filter(command => command.name !== supportSetup.COMMAND_NAME && !premiumCommandNames.has(command.name));
+const globalCommands = commands.filter(command => command.name !== supportSetup.COMMAND_NAME && !premiumCommandNames.has(command.name) && !unitRequestCommandNames.has(command.name));
 
 
 const joinWindows=new Map(), spamWindows=new Map(), auditDedup=new Map(), lockdownLocks=new Set();
@@ -294,6 +296,16 @@ async function registerCommands(){
   const premiumGuilds=new Set([premium.PREMIUM_CONTROL_GUILD_ID,...db.db.prepare('SELECT guild_id FROM premium_guilds WHERE expires_at IS NULL OR expires_at>?').all(Date.now()).map(row=>row.guild_id)]);
   for(const guildId of premiumGuilds){
     try{await syncPremiumGuildCommands(guildId);}catch(error){console.warn(`Premium command sync failed for ${guildId}:`,error.message);}
+  }
+  if(UNIT_REQUEST_GUILD_ID){
+    try{
+      const unitRoute=Routes.applicationGuildCommands(process.env.CLIENT_ID,UNIT_REQUEST_GUILD_ID);
+      const existing=await rest.get(unitRoute);
+      const unitCommands=unitRequest.commands.map(command=>command.data.toJSON());
+      const unitNames=new Set(unitCommands.map(command=>command.name));
+      await rest.put(unitRoute,{body:[...existing.filter(command=>!unitNames.has(command.name)),...unitCommands]});
+      console.log(`Registered ${unitCommands.length} unit request commands as guild commands for ${UNIT_REQUEST_GUILD_ID}.`);
+    }catch(error){console.warn(`Unit request guild command sync failed for ${UNIT_REQUEST_GUILD_ID}:`,error.message);}
   }
   console.log(`Registered ${globalCommands.length} global commands, premium commands in ${premiumGuilds.size} guilds, and /${supportSetup.COMMAND_NAME} as a guild command for ${supportSetup.TARGET_GUILD_ID}.`);
 }

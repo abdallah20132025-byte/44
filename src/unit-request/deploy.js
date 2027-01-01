@@ -11,16 +11,13 @@ async function main() {
     throw new Error('Set DISCORD_TOKEN/TOKEN and CLIENT_ID/APPLICATION_ID in .env before deploying.');
   }
 
-  const useGuild = process.argv.includes('--guild');
   const force = process.argv.includes('--force');
-  if (useGuild && !config.guildId) {
-    throw new Error('Set GUILD_ID/DISCORD_GUILD_ID in .env when using --guild.');
+  if (!config.unitGuildId) {
+    throw new Error('Set UNIT_REQUEST_GUILD_ID in .env before deploying.');
   }
 
   const rest = new REST({ version: '10' }).setToken(config.token);
-  const route = useGuild
-    ? Routes.applicationGuildCommands(config.clientId, config.guildId)
-    : Routes.applicationCommands(config.clientId);
+  const route = Routes.applicationGuildCommands(config.clientId, config.unitGuildId);
 
   const existing = await rest.get(route);
   if (!Array.isArray(existing)) throw new Error('Could not read the existing application commands.');
@@ -45,7 +42,7 @@ async function main() {
   await rest.put(route, { body });
 
   logger.info(
-    `Deployed ${additions.length} command(s) ${useGuild ? `in guild ${config.guildId}` : 'globally'} without removing the other ${kept.length} command(s).`,
+    `Deployed ${additions.length} command(s) in guild ${config.unitGuildId} without removing the other ${kept.length} command(s).`,
   );
 }
 

@@ -27,6 +27,7 @@ const config = {
   token: readString('DISCORD_TOKEN') || readString('TOKEN'),
   clientId: readString('CLIENT_ID') || readString('APPLICATION_ID'),
   guildId: readString('GUILD_ID') || readString('DISCORD_GUILD_ID'),
+  unitGuildId: readString('UNIT_REQUEST_GUILD_ID') || '1587856040127369400',
   dataFile,
   assetsDir: path.join(path.dirname(dataFile), 'unit-request-assets'),
   locale: readString('UNIT_REQUEST_LOCALE') || 'ar',
