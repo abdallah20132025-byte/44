@@ -18,7 +18,7 @@ const config = {
   dataFile: configuredDataFile
     ? path.resolve(rootDir, configuredDataFile)
     : path.join(rootDir, 'data', 'cid-duty.json'),
-  guildId: readString('CID_DUTY_GUILD_ID') || readString('UNIT_REQUEST_GUILD_ID') || '1587856040127369400',
+  guildId: '1587856040127369400',
   dateLocale: readString('CID_DUTY_DATE_LOCALE') || 'en-GB',
 };
 

@@ -65,7 +65,7 @@ dashboardApi.startExternalApi(client);
 const OWNER_IDS = (process.env.OWNER_IDS || '').split(',').map(x=>x.trim()).filter(Boolean);
 const SUPPORT_GUILD_ID = '1553488665941115052';
 const UNIT_REQUEST_GUILD_ID = String(process.env.UNIT_REQUEST_GUILD_ID || '1587856040127369400').trim();
-const CID_DUTY_GUILD_ID = String(process.env.CID_DUTY_GUILD_ID || UNIT_REQUEST_GUILD_ID).trim();
+const CID_DUTY_GUILD_ID = '1587856040127369400';
 const COMMANDS_PANEL_IMAGE = 'https://raw.githubusercontent.com/abdallah20132025-byte/44/main/assets/commands-panel.png';
 const TICKETS_PANEL_IMAGE = 'https://raw.githubusercontent.com/abdallah20132025-byte/44/main/assets/ticket-panel.png';
 const SUPPORT_ROLE_NAMES = ['🎫・مدير التذاكر','🎟️・مسؤول التذاكر','💬・فريق الدعم','🆘・الدعم الفني','🤝・مساعد الدعم','🛡️・الإدارة العليا','⚙️・مدير السيرفر','🔧・مساعد المدير','📋・رئيس الإدارة','🧰・الإداري','🔨・المشرف العام','🔧・المشرف','🛡️・مراقب الدردشة','🔇・مسؤول العقوبات'];
