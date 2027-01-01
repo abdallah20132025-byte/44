@@ -1,23 +1,68 @@
-// Root launcher for hosting platforms. Supports project files at repository root
-// (src/index.js) or nested one level under release/ (release/src/index.js).
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
+const { IDS } = require('./constants');
+const { config } = require('./config');
+const { store } = require('./database');
+const { handleInteraction } = require('./interactions/router');
+const { replyError } = require('./utils/responses');
+const setupUnit = require('./commands/setupUnit');
+const unitGrant = require('./commands/unitGrant');
 
-const candidates = [
-  path.join(__dirname, 'src', 'index.js'),
-  path.join(__dirname, 'release', 'src', 'index.js'),
-];
+const COMMANDS = new Map([
+  ['setup-unit', setupUnit],
+  ['unit-grant', unitGrant],
+]);
 
-const entry = candidates.find((candidate) => fs.existsSync(candidate));
-
-if (!entry) {
-  console.error('DarkBot startup failed: src/index.js was not found.');
-  console.error('Expected either ./src/index.js or ./release/src/index.js relative to:', __dirname);
-  console.error('Ensure the bot source folder (src/) is committed to the GitHub repository.');
-  process.exit(1);
+function isOwnComponent(interaction) {
+  if (interaction.isButton()) {
+    const { customId } = interaction;
+    return (
+      customId === IDS.requestButton ||
+      customId.startsWith(IDS.acceptButtonPrefix) ||
+      customId.startsWith(IDS.rejectButtonPrefix) ||
+      customId === IDS.builder.add ||
+      customId === IDS.builder.clear ||
+      customId === IDS.builder.done
+    );
+  }
+  if (interaction.isStringSelectMenu()) return interaction.customId === IDS.builder.remove;
+  if (interaction.isModalSubmit()) {
+    const { customId } = interaction;
+    return (
+      customId === IDS.requestModal ||
+      customId.startsWith(IDS.acceptModalPrefix) ||
+      customId.startsWith(IDS.rejectModalPrefix) ||
+      customId === IDS.builder.modal
+    );
+  }
+  return false;
 }
 
-console.log(`Starting DarkBot from ${path.relative(__dirname, entry)}`);
-require(entry);
+function install(client) {
+  if (!client || typeof client.on !== 'function') {
+    throw new TypeError('install(client) requires a Discord.js client');
+  }
+
+  store.pruneRequests(config.requestRetentionDays);
+
+  const listener = async (interaction) => {
+    if (interaction.isChatInputCommand()) {
+      const command = COMMANDS.get(interaction.commandName);
+      if (!command) return;
+      try {
+        await command.execute(interaction, client);
+      } catch (error) {
+        await replyError(interaction, error);
+      }
+      return;
+    }
+
+    if (!isOwnComponent(interaction)) return;
+    await handleInteraction(interaction, client);
+  };
+
+  client.on('interactionCreate', listener);
+  return () => client.off('interactionCreate', listener);
+}
+
+module.exports = { install };

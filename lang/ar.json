@@ -1,0 +1,284 @@
+{
+  "common": {
+    "yes": "نعم",
+    "no": "لا",
+    "unset": "غير محدد",
+    "enabled": "مفعّل",
+    "disabled": "معطّل",
+    "short": "سؤال قصير",
+    "paragraph": "فقرة",
+    "required": "إلزامي",
+    "optional": "اختياري"
+  },
+  "errors": {
+    "guildOnly": "هذا الإجراء متاح داخل السيرفر فقط.",
+    "noPermission": "تحتاج صلاحية «إدارة السيرفر» لتنفيذ هذا الإجراء.",
+    "notReviewer": "لا تملك الرتبة المسموح لها بمراجعة طلبات اليونت.",
+    "noConfig": "لم يتم إعداد نظام طلب اليونت في هذا السيرفر بعد. استخدم /setup-unit للبدء.",
+    "missingChannels": "يجب تحديد روم البانل وروم المراجعة أولاً.",
+    "missingPanelChannel": "لم يتم تحديد روم البانل.",
+    "missingReviewChannel": "لم يتم تحديد روم المراجعة.",
+    "channelNotText": "القناة المحددة لا تدعم إرسال الرسائل.",
+    "noQuestions": "لم يتم إعداد أسئلة نموذج التقديم بعد.",
+    "tooManyQuestions": "الحد الأقصى لأسئلة النموذج هو 5 أسئلة.",
+    "emptyQuestion": "نص السؤال مطلوب.",
+    "invalidColor": "اللون غير صالح. استخدم صيغة #RRGGBB أو رقماً عشرياً.",
+    "invalidImage": "الملف المرفق ليس صورة صالحة.",
+    "invalidImageUrl": "الرابط لا يشير إلى صورة صالحة أو تعذر الوصول إليه.",
+    "imageTooLarge": "حجم الصورة أكبر من الحد المسموح ({max} ميجابايت).",
+    "bothImages": "لا يمكن تحديد صورة مرفقة ورابط صورة في نفس الوقت.",
+    "emptyPanel": "حدد عنواناً أو وصفاً أو صورة للبانل قبل النشر.",
+    "emptyButton": "حدد نصاً أو إيموجي لزر البانل قبل النشر.",
+    "noModalTitle": "حدد عنوان النموذج أو عنوان البانل قبل النشر.",
+    "roleNotFound": "الرتبة غير موجودة في السيرفر.",
+    "roleNotManageable": "لا يمكن للبوت إدارة هذه الرتبة. تحقق من ترتيب الرتب وصلاحية «إدارة الرتب».",
+    "memberNotFound": "العضو غير موجود في السيرفر.",
+    "invalidTimezone": "المنطقة الزمنية غير صالحة.",
+    "invalidEmoji": "الإيموجي غير صالح.",
+    "invalidRoleInput": "معرّف الرتبة غير صالح.",
+    "invalidGrantMode": "وضع المنح غير صالح.",
+    "invalidImagePosition": "موضع الصورة غير صالح.",
+    "invalidButtonStyle": "نمط الزر غير صالح.",
+    "sendFailed": "تعذر الإرسال إلى القناة: {reason}",
+    "invalidRequest": "الطلب غير موجود.",
+    "requestNotPending": "تمت معالجة هذا الطلب بالفعل.",
+    "notReviewChannel": "نفّذ هذا الأمر داخل روم مراجعة الطلبات المحدد في الإعدادات.",
+    "missingLogTemplate": "لم يتم إعداد قالب السجل، لذلك لم يُرسل السجل.",
+    "missingDmTemplate": "لم يتم إعداد رسالة الخاص، لذلك لم تُرسل.",
+    "dmClosed": "تعذر إرسال رسالة الخاص لأن خاص العضو مغلق.",
+    "dmFailed": "تعذر إرسال رسالة الخاص: {reason}",
+    "invalidUnit": "قيمة اليونت غير صالحة.",
+    "noGrantTarget": "حدد رتبة للمنح أو اختر وضع منح يتضمن الرتبة/اللقب.",
+    "missingNicknameFormat": "لم يتم إعداد صيغة اللقب، لذلك لم يُعدّل اللقب.",
+    "unexpected": "حدث خطأ غير متوقع. تم تسجيله للمراجعة.",
+    "resetConfirm": "لتأكيد حذف جميع الإعدادات، أعد تنفيذ الأمر مع confirm=true.",
+    "reviewSendFailed": "تعذر إرسال الطلب إلى روم المراجعة: {reason}",
+    "requestFailed": "تعذر إنشاء الطلب: {reason}",
+    "botMissingPermissions": "لا يملك البوت الصلاحيات الكافية: {permissions}",
+    "missingEnv": "المتغير {name} غير موجود في ملف .env.",
+    "unknownSubcommand": "أمر فرعي غير معروف."
+  },
+  "setup": {
+    "saved": "تم حفظ الإعدادات.",
+    "channelsSaved": "تم حفظ إعدادات القنوات والرتب.",
+    "grantSaved": "تم حفظ إعدادات المنح.",
+    "panelSaved": "تم حفظ إعدادات البانل.",
+    "templatesSaved": "تم حفظ القوالب.",
+    "timezoneSaved": "تم حفظ المنطقة الزمنية: {timezone}",
+    "resetDone": "تم حذف إعدادات نظام طلب اليونت من هذا السيرفر.",
+    "published": "تم نشر بانل طلب اليونت في {channel}.",
+    "imageSaved": "تم حفظ الصورة المرفقة محلياً.",
+    "imageRemoved": "تم حذف صورة البانل.",
+    "viewTitle": "إعدادات نظام طلب اليونت",
+    "fields": {
+      "panelChannel": "روم البانل",
+      "reviewChannel": "روم المراجعة",
+      "logsChannel": "روم السجلات",
+      "reviewerRole": "رتبة المراجعة",
+      "grantRole": "رتبة المنح",
+      "grantMode": "وضع المنح",
+      "nicknameFormat": "صيغة اللقب",
+      "unitQuestion": "سؤال مصدر اليونت",
+      "panel": "البانل",
+      "questions": "الأسئلة",
+      "logTemplate": "قالب السجل",
+      "grantDm": "رسالة المنح (DM)",
+      "rejectDm": "رسالة الرفض (DM)",
+      "rejectLog": "سجل الرفض",
+      "timezone": "المنطقة الزمنية",
+      "warnings": "تنبيهات"
+    },
+    "warnings": {
+      "noPanelChannel": "لم يتم تحديد روم البانل.",
+      "noReviewChannel": "لم يتم تحديد روم المراجعة.",
+      "noLogsChannel": "لم يتم تحديد روم السجلات (لن تُرسل السجلات).",
+      "noLogTemplate": "لم يتم إعداد قالب السجل.",
+      "noDmTemplate": "لم يتم إعداد رسالة الخاص عند المنح.",
+      "noRejectDm": "لم يتم إعداد رسالة الخاص عند الرفض.",
+      "noQuestions": "لم يتم إعداد أسئلة النموذج.",
+      "noGrant": "لم يتم إعداد وضع منح (رتبة/لقب).",
+      "noReviewerRole": "لم يتم تحديد رتبة مراجعة (سيُسمح لمن لديه إدارة السيرفر فقط).",
+      "noPanelContent": "لم يتم إعداد عنوان أو وصف أو صورة للبانل.",
+      "noButton": "لم يتم إعداد نص أو إيموجي لزر البانل.",
+      "noModalTitle": "لم يتم إعداد عنوان النموذج (ولا عنوان البانل)."
+    },
+    "questionsTitle": "أسئلة نموذج التقديم",
+    "questionsDescription": "أضف حتى 5 أسئلة. كل سؤال يظهر كحقل داخل النموذج، وتُحفظ الأسئلة لكل سيرفر.",
+    "questionsEmpty": "لا توجد أسئلة بعد.",
+    "unitQuestionMarker": "★",
+    "imageKinds": {
+      "file": "ملف مرفوع",
+      "url": "رابط"
+    },
+    "questionLine": "**{index}.** {label} — {style} — {required}",
+    "questionAdded": "تمت إضافة السؤال.",
+    "questionRemoved": "تم حذف السؤال.",
+    "questionsCleared": "تم حذف جميع الأسئلة.",
+    "questionsDone": "تم حفظ الأسئلة.",
+    "questionLimit": "وصلت للحد الأقصى (5 أسئلة).",
+    "unitSourceSet": "تم تعيين السؤال {index} كمصدر لقيمة اليونت.",
+    "buttons": {
+      "add": "إضافة سؤال",
+      "clear": "مسح الكل",
+      "done": "تم",
+      "removePlaceholder": "اختر سؤالاً لحذفه"
+    }
+  },
+  "request": {
+    "alreadyPending": "لديك طلب يونت قيد المراجعة بالفعل.",
+    "submitted": "تم إرسال طلبك بنجاح، وسيتم مراجعته قريباً.",
+    "submitFailed": "تعذر إرسال طلبك: {reason}",
+    "reviewTitle": "طلب يونت جديد",
+    "reviewDescription": "طلب يونت جديد من {user}",
+    "requester": "مقدم الطلب",
+    "submittedAt": "وقت التقديم",
+    "emptyAnswer": "—",
+    "status": "الحالة",
+    "statusPending": "قيد المراجعة",
+    "statusApproved": "مقبول",
+    "statusRejected": "مرفوض",
+    "reviewedBy": "تمت المراجعة بواسطة",
+    "unit": "اليونت",
+    "note": "ملاحظة",
+    "reason": "السبب",
+    "answers": "الإجابات",
+    "footer": "معرّف الطلب: {id}",
+    "buttons": {
+      "accept": "قبول",
+      "reject": "رفض"
+    }
+  },
+  "accept": {
+    "modalTitle": "قبول طلب اليونت",
+    "unitLabel": "اليونت / الكود",
+    "unitPlaceholder": "أدخل اليونت أو الكود الممنوح",
+    "roleLabel": "رتبة المنح (اختياري)",
+    "rolePlaceholder": "معرّف الرتبة أو منشنها",
+    "noteLabel": "ملاحظة (اختياري)",
+    "notePlaceholder": "ملاحظة تُضاف للسجل",
+    "success": "تم قبول الطلب ومنح اليونت.",
+    "successWithWarnings": "تم قبول الطلب، مع تنبيهات: {warnings}",
+    "failed": "تعذر إكمال القبول: {reason}"
+  },
+  "reject": {
+    "modalTitle": "رفض طلب اليونت",
+    "reasonLabel": "سبب الرفض (اختياري)",
+    "reasonPlaceholder": "اكتب سبب الرفض إن أردت",
+    "success": "تم رفض الطلب.",
+    "failed": "تعذر رفض الطلب: {reason}"
+  },
+  "grant": {
+    "success": "تم منح اليونت للعضو {user}.",
+    "successWithWarnings": "تم منح اليونت، مع تنبيهات: {warnings}",
+    "failed": "تعذر منح اليونت: {reason}"
+  },
+  "builder": {
+    "title": "إضافة سؤال",
+    "label": "نص السؤال (إلزامي)",
+    "labelPlaceholder": "مثال: ما هو اسم اليونت المطلوب؟",
+    "placeholder": "نص مساعد داخل الحقل (اختياري)",
+    "style": "النمط: short أو paragraph (اختياري)",
+    "required": "إلزامي؟ yes أو no (اختياري)",
+    "unitSource": "مصدر قيمة اليونت؟ yes أو no (اختياري)"
+  },
+  "commands": {
+    "setup": {
+      "description": "إعداد نظام طلب اليونت بالكامل",
+      "channels": {
+        "description": "تحديد روم البانل والمراجعة والسجلات والرتب",
+        "options": {
+          "panelChannel": "روم إرسال بانل طلب اليونت",
+          "reviewChannel": "روم استقبال الطلبات للمراجعة",
+          "logsChannel": "روم سجلات القبول والمنح (اختياري)",
+          "reviewerRole": "الرتبة المسموح لها بمراجعة الطلبات (اختياري)",
+          "clearOptional": "مسح روم السجلات ورتبة المراجعة الاختياريين"
+        }
+      },
+      "grant": {
+        "description": "إعدادات منح اليونت عند القبول",
+        "options": {
+          "mode": "طريقة منح اليونت عند القبول",
+          "role": "الرتبة الافتراضية التي تُمنح عند القبول (اختياري)",
+          "nicknameFormat": "صيغة اللقب، مثل: {unit} | {userName} (اختياري)",
+          "unitQuestion": "رقم السؤال الذي يمثل قيمة اليونت (1-5، اختياري)",
+          "clearRole": "مسح رتبة المنح الافتراضية",
+          "clearUnitQuestion": "مسح سؤال مصدر اليونت",
+          "modeRole": "رتبة فقط",
+          "modeNickname": "لقب فقط",
+          "modeBoth": "رتبة ولقب",
+          "modeNone": "تسجيل فقط"
+        }
+      },
+      "panel": {
+        "description": "تخصيص بانل طلب اليونت",
+        "options": {
+          "title": "عنوان البانل (اختياري)",
+          "description": "وصف البانل (اختياري)",
+          "color": "لون البانل مثل #5865F2 (اختياري)",
+          "footer": "نص التذييل (اختياري)",
+          "buttonLabel": "نص زر طلب اليونت (اختياري)",
+          "buttonEmoji": "إيموجي الزر (اختياري)",
+          "buttonStyle": "لون/نمط زر الطلب (اختياري)",
+          "buttonStylePrimary": "أزرق (Primary)",
+          "buttonStyleSecondary": "رمادي (Secondary)",
+          "buttonStyleSuccess": "أخضر (Success)",
+          "buttonStyleDanger": "أحمر (Danger)",
+          "image": "صورة مرفقة للبانل (اختياري)",
+          "imageUrl": "رابط صورة للبانل (اختياري)",
+          "imagePosition": "موضع الصورة داخل البانل",
+          "imagePositionImage": "صورة رئيسية (Image)",
+          "imagePositionThumbnail": "صورة مصغرة (Thumbnail)",
+          "modalTitle": "عنوان نموذج التقديم (اختياري)",
+          "removeImage": "حذف صورة البانل الحالية",
+          "publish": "نشر/تحديث البانل بعد الحفظ"
+        }
+      },
+      "questions": {
+        "description": "إعداد أسئلة نموذج التقديم (حتى 5 أسئلة)"
+      },
+      "log": {
+        "description": "تخصيص قالب رسالة السجلات",
+        "options": {
+          "title": "عنوان رسالة السجل (اختياري)",
+          "color": "لون رسالة السجل (اختياري)",
+          "template": "قالب السجل مع المتغيرات (اختياري)",
+          "rejectTemplate": "قالب سجل الرفض (اختياري)"
+        }
+      },
+      "dm": {
+        "description": "تخصيص رسائل الخاص (DM)",
+        "options": {
+          "grantMessage": "رسالة الخاص عند منح اليونت (اختياري)",
+          "rejectMessage": "رسالة الخاص عند رفض الطلب (اختياري)"
+        }
+      },
+      "timezone": {
+        "description": "تحديد المنطقة الزمنية للتاريخ والوقت",
+        "options": {
+          "timezone": "المنطقة الزمنية مثل Africa/Cairo"
+        }
+      },
+      "view": {
+        "description": "عرض الإعدادات الحالية"
+      },
+      "publish": {
+        "description": "نشر أو تحديث بانل طلب اليونت"
+      },
+      "reset": {
+        "description": "حذف إعدادات النظام لهذا السيرفر",
+        "options": {
+          "confirm": "تأكيد الحذف الكامل"
+        }
+      }
+    },
+    "grant": {
+      "description": "منح يونت لعضو مباشرة باستخدام إعدادات السيرفر",
+      "options": {
+        "user": "العضو الذي سيُمنح اليونت",
+        "unit": "اليونت أو الكود الممنوح",
+        "role": "رتبة مخصصة للمنح (اختياري)",
+        "note": "ملاحظة تُضاف للسجل (اختياري)"
+      }
+    }
+  }
+}
