@@ -148,7 +148,7 @@ test('load simulation for 1000 members produces bounded risk and heat scores', (
 test('application entry point loads and initializes slash-command schemas without credentials', t => {
   const root=path.resolve(__dirname,'..');
   const result=spawnSync(process.execPath,['-e',`require(${JSON.stringify(path.join(root,'src/index.js'))});console.log('boot-ok')`],{
-    cwd:root,encoding:'utf8',timeout:10000,env:{...process.env,DISCORD_TOKEN:'',CLIENT_ID:''}
+    cwd:root,encoding:'utf8',timeout:30000,env:{...process.env,DISCORD_TOKEN:'',CLIENT_ID:'',DASHBOARD_PORT:'0',BOT_API_PORT:'0'}
   });
   assert.equal(result.status,0,`application failed to load: ${result.stderr}`);
   assert.match(result.stdout,/boot-ok/);

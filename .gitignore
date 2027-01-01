@@ -5,6 +5,7 @@ node_modules/
 data/*.db*
 data/unit-request.json
 data/unit-request-assets/
+data/cid-duty.json
 transcripts/*.html
 *.zip
 backups/
